@@ -54,7 +54,8 @@ function gstAnalytics(eventName, params){ try{ if(window.GST_GA4_ID && typeof gt
 .mobile-menu,.mobile-nav-panel{display:none}@media(max-width:950px){.mobile-menu{display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(255,255,255,.18);background:transparent;color:#fff;border-radius:10px;font-size:20px;cursor:pointer}.mobile-nav-panel{position:fixed;left:10px;right:10px;top:84px;background:#061a38;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px;box-shadow:0 18px 40px rgba(0,0,0,.25)}.mobile-nav-panel.open{display:grid}.mobile-nav-panel a{padding:12px;color:#fff;text-decoration:none;border-radius:9px}.mobile-nav-panel a:hover{background:rgba(255,255,255,.08)}}</style>
 <script id="collectionSchema" type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"GST Knowledge Hub","url":"https://gstreconciliation.in/articles.html","description":"Practical GST articles, return filing guides, GSTR-2B reconciliation, GST ITC and compliance resources.","isPartOf":{"@type":"WebSite","name":"GST Reconciliation","url":"https://gstreconciliation.in/"}}</script>
 <script id="breadcrumbSchema" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://gstreconciliation.in/"},{"@type":"ListItem","position":2,"name":"GST Knowledge","item":"https://gstreconciliation.in/articles.html"}]}</script>
-<script type="application/ld+json" id="articleListSchema">{
+<script type="application/ld+json" id="articleListSchema">
+{
   "@context": "https://schema.org",
   "@type": "ItemList",
   "name": "GST Knowledge Articles",
@@ -62,20 +63,20 @@ function gstAnalytics(eventName, params){ try{ if(window.GST_GA4_ID && typeof gt
     {
       "@type": "ListItem",
       "position": 1,
-      "name": "GST Automated Refund Processing – 90% Provisional Refund and Three-Day Sanction Guide 2026",
-      "url": "https://gstreconciliation.in/articles/GST_Automated_Refund_90_Percent_Provisional_Refund_2026.html"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
       "name": "Construction Projects & GST — Mobilisation Advance, Material-at-Site, RA Bills, Retention & Security Deposits | GST Knowledge Hub",
       "url": "https://gstreconciliation.in/articles/construction_projects_gst_mobilisation_advance_material_at_site_ra_bills_retention_security_deposits.html"
     },
     {
       "@type": "ListItem",
-      "position": 3,
+      "position": 2,
       "name": "Factory Expansion & GST ITC — Civil Works, Foundations, Plant Structures, HVAC, Electrical & Fire-Fighting | GST Knowledge Hub",
       "url": "https://gstreconciliation.in/articles/factory_expansion_gst_itc_civil_works_foundations_plant_structures_hvac_electrical_fire_fighting.html"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": "GST Automated Refund Processing – 90% Provisional Refund and Three-Day Sanction Guide 2026",
+      "url": "https://gstreconciliation.in/articles/GST_Automated_Refund_90_Percent_Provisional_Refund_2026.html"
     },
     {
       "@type": "ListItem",
@@ -870,7 +871,8 @@ function gstAnalytics(eventName, params){ try{ if(window.GST_GA4_ID && typeof gt
       "url": "https://gstreconciliation.in/articles/Supplier_GST_Registration_Cancelled_Buyer_ITC_Case_Laws_Practical_Guide_2026.html"
     }
   ]
-}</script>
+}
+</script>
 
 </head>
 <body>
@@ -883,7 +885,6 @@ function gstAnalytics(eventName, params){ try{ if(window.GST_GA4_ID && typeof gt
 </section>
 <section class="section" id="articles"><h2>Search All GST Guides</h2><p class="section-sub"><span id="resultSummary">Showing the GST knowledge library.</span></p><div class="search-panel"><div class="search-title">Find the GST answer you need</div><div class="search-help">Search article titles and descriptions, or narrow the library by topic.</div><div class="search-row"><input aria-label="Search GST guides" autocomplete="off" id="articleSearch" placeholder="Search GSTR-2B, ITC, GSTR-3B, RCM, e-invoice, notices..." type="search"/><select aria-label="Filter GST articles by category" id="categoryFilter"><option value="All">All GST Topics</option></select><button class="btn btn-green" id="searchBtn" type="button">Search</button></div><div class="quick" id="quickSearches"></div></div><div class="grid" id="articleResults" style="margin-top:18px">
 <!-- AUTO_ARTICLES_START -->
-<a class="article-card" href="/articles/GST_Automated_Refund_90_Percent_Provisional_Refund_2026.html" data-category="GST General"><h3>GST Automated Refund Processing – 90% Provisional Refund and Three-Day Sanction Guide 2026</h3><p>Understand GST automated cash ledger refunds, risk-based provisional refunds, revised Rules 89 to 92, RFD forms, calculations and practical reconciliation.</p></a>
 <a class="article-card" href="/articles/construction_projects_gst_mobilisation_advance_material_at_site_ra_bills_retention_security_deposits.html" data-category="GSTR-2B Reconciliation">
   <span class="badge">GSTR-2B Reconciliation</span>
   <h3>Construction Projects &amp; GST — Mobilisation Advance, Material-at-Site, RA Bills, Retention &amp; Security Deposits | GST Knowledge Hub</h3>
@@ -894,6 +895,12 @@ function gstAnalytics(eventName, params){ try{ if(window.GST_GA4_ID && typeof gt
   <span class="badge">GSTR-2B Reconciliation</span>
   <h3>Factory Expansion &amp; GST ITC — Civil Works, Foundations, Plant Structures, HVAC, Electrical &amp; Fire-Fighting | GST Knowledge Hub</h3>
   <p>Factory Expansion &amp; GST ITC — Civil Works, Foundations, Plant Structures, HVAC, Electrical &amp; Fire-Fighting — detailed practical GST guide with industry scenarios,...</p>
+  <span class="read">Read guide →</span>
+</a>
+<a class="article-card" href="/articles/GST_Automated_Refund_90_Percent_Provisional_Refund_2026.html" data-category="GSTR-2B Reconciliation">
+  <span class="badge">GSTR-2B Reconciliation</span>
+  <h3>GST Automated Refund Processing – 90% Provisional Refund and Three-Day Sanction Guide 2026</h3>
+  <p>Understand GST automated cash ledger refunds, risk-based provisional refunds, revised Rules 89 to 92, RFD forms, calculations and practical reconciliation.</p>
   <span class="read">Read guide →</span>
 </a>
 <a class="article-card" href="/articles/GST_Bogus_Supplier_Fake_Invoice_ITC_Complete_Practical_Guide_2026.html" data-category="GSTR-2B Reconciliation">
