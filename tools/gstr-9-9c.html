@@ -216,6 +216,7 @@ function annual9Register(id) {
 }
 function annual9Matrix(project = p(),trace=null) {
   const mapped = new Map(portalMatrix8(project.portal9).map(row => [row.id,row]));
+  const advances=approvedAdvances(project);
   const definitions = new Map([...officialFields['9'], ['6B','Inward supplies other than imports and reverse charge, including services received from SEZs'], ['7H1','Other reversals'],
     ['8H1','IGST credit on imports availed in the next FY'], ['10–13 total','Total turnover after subsequent disclosures'],
     ['15A','Refund claimed'],['15B','Refund sanctioned'],['15C','Refund rejected'],['15D','Refund pending'],
@@ -283,6 +284,10 @@ function annual9Matrix(project = p(),trace=null) {
           remember({kind:'Calculation',note:annual9Rules[id],deps:references.map(ref=>({sheet:'GSTR9 working',id:ref,field}))});
         }
         else if (reviewed.has(field)) evidence.add('Review remaining formula inputs after edit');
+      } else if (id==='4F' && advances) {
+        record[field]=advances.amounts[field];
+        evidence.add('Reviewed advance receipts');
+        remember({kind:'Advance schedule',note:'See Advance receipts and Advance invoice links in working Excel'});
       } else if (prior!=null) {
         record[field] = positiveDisclosure(id,field,prior);
         remember({kind:'Portal snapshot',portalKey:id+'|'+field,note:record[field]!==prior?'Reported as a positive magnitude':''});
@@ -335,6 +340,14 @@ function annualCMatrix(project = p(), annual = annual9Matrix(project),trace=null
         value = sum(schedule,'taxable');
         evidence.set(id,'GSTIN-allocated audited schedule');
         remember({kind:'Imported register',records:schedule,note:'GSTIN-level audited allocation'});
+      }
+    }
+    if (value==null && id==='5C') {
+      const advances=approvedAdvances(project);
+      if (advances) {
+        value=advances.unrecognised;
+        evidence.set(id,'Reviewed advance receipts');
+        remember({kind:'Advance schedule',note:'Closing balance excluding the part already recognised as revenue. See Advance receipts in working Excel.'});
       }
     }
     if (value==null && ['12B','12C'].includes(id)) {
@@ -1242,6 +1255,7 @@ async function exportWorkingWorkbook(traceOnly=false) {
   XLSX.utils.book_append_sheet(workbook,makeExecutiveDashboard(risks),'Executive summary');
   const schedules = [
     ['Registration profile',registrationReportRows()],...fiscalSummaryWorkbookSheets(),['Annual key figures',summaryIndicators()],['Audit readiness',auditWorkbookRows(risks)],['Source totals',sourceAmountOverview()],['Reconciliation overview',controlOverview()],
+    ['Advance receipts',advanceWorkingRows(p())],['Advance invoice links',advanceInvoiceWorkingRows(p())],
     ['Cross-year review',classifyCrossYear(p()).details],['ITC booking reconciliation',itcBookingReconciliation(p()).details],['GSTR9 working',model.annual],['GSTR9 Table 6 types',table6ReviewRows(p(),model.annual)],['GSTR9 payments',annualPaymentWorkbookRows()],
     ['GSTR9 differential',annual9Differential()],['GSTR9C rates',model.rates],
     ['GSTR9 outward HSN',annual9Hsn(17)],['GSTR9 inward HSN',annual9Hsn(18)],['GSTR9 late fee',annual9LateFee()],
@@ -2265,7 +2279,7 @@ render = function() {
   }
   if (page==='Dashboard' || (page==='Export centre' && p())) {
     renderWorkspaceNavigation();
-    $('view').innerHTML = page==='Dashboard' ? workflowDashboard()+
+    $('view').innerHTML = page==='Dashboard' ? workflowDashboard()+(p()?'<div class="panel"><button onclick="go(\'Advance receipts\')">Map advances to invoices</button></div>':'')+
       '<p class="muted">'+esc(privacyText)+'</p>' : workflowExports()+
       '<div class="panel"><h3>Manage browser data</h3>'+localDataActions()+'</div>';
     return;
@@ -3943,6 +3957,7 @@ const guideSections=[
     ['Choose the data type','Select the register first. Use Download Excel template for accounting records and prepared summaries. Keep the original sheet names and headers, and follow the workbook Instructions sheet.'],
     ['Prepare dates and amounts','Use YYYY-MM-DD for dates and YYYY-MM for return and booking periods. Enter INR amounts as numbers under the correct tax heads. Use negative amounts for credit notes and follow the special sign rules in the reversal template. For invoice registers, enter the supplier or customer GSTIN as indicated.'],
     ['Check the batch results','Review the imported, skipped or failed status against each file. Compare source totals and period coverage in Registers. A file accepted by the importer still needs a completeness check. Use one complete GSTR-2B source per period.'],
+    ['Map advance receipts','Open Advance receipts. Enter the receipt, verify payment, then choose No invoice raised or link each invoice raised by year-end. Enter any revenue already recognised and approve the reviewed schedule to use the closing amounts in GSTR-9 Table 4F and GSTR-9C Table 5C.'],
     ['Identify next-year entries','Enter the original document date and actual filing date or claim period in the respective GSTR-1 and ITC claims registers. Use Next-year adjustments for verified items that need a specific GSTR-9 classification. Check eligibility, the applicable cut-off and possible overlap with automatic proposals.']
   ]],
   ['Registers',[
@@ -4086,6 +4101,247 @@ render=function() {
   renderRegistrationSelectors();
 };
 studioStyles.textContent+='.registration-pickers{display:flex;flex-wrap:wrap;gap:8px 12px;max-width:100%;min-width:0}.registration-pickers label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:650;color:#e5efff}.registration-pickers select{width:100%;min-width:0;max-width:235px}.registration-pickers label:last-child select{min-width:min(154px,100%)}@media(max-width:850px){body>header{flex-wrap:wrap}.registration-pickers{width:100%}}@media(max-width:480px){.registration-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.registration-pickers label:last-child{grid-column:1/-1}.registration-pickers select{max-width:none}}';
+
+
+const advancePage='Advance receipts';
+const advanceHeads=['taxable',...heads];
+pages.splice(pages.indexOf('Registers')+1,0,advancePage);
+let advanceSelection='',advanceSearch='';
+const advanceRecords=(project=p())=>project?.advanceReceipts || [];
+const advanceCents=value=>Math.round(Number(value || 0)*100);
+const advanceAmounts=callback=>Object.fromEntries(advanceHeads.map(field=>[field,callback(field)]));
+function advanceBalance(receipt) {
+  return advanceAmounts(field=>(advanceCents(receipt[field])-receipt.links.reduce((sum,link)=>sum+advanceCents(link[field]),0))/100);
+}
+function advanceSummary(project) {
+  const all=advanceRecords(project);
+  const pending=all.filter(row=>!row.paymentDate || !row.invoiceStatus ||
+    (row.invoiceStatus==='Linked invoices' && !row.links.length) || row.revenue==null ||
+    (advanceBalance(row).taxable===0 && heads.some(head=>advanceBalance(row)[head]>0)));
+  const excluded=new Set(pending);
+  const records=all.filter(row=>!excluded.has(row)).map(row=>({...row,...advanceBalance(row)}));
+  const amounts=advanceAmounts(field=>records.reduce((sum,row)=>sum+advanceCents(row[field]),0)/100);
+  const unrecognised=records.reduce((sum,row)=>sum+advanceCents(row.taxable)-advanceCents(row.revenue),0)/100;
+  return {records,pending,amounts,unrecognised,ready:all.length>0 && !pending.length};
+}
+function approvedAdvances(project) {
+  if (!project?.useAdvanceRegister) return null;
+  const summary=advanceSummary(project);
+  return summary.ready?summary:null;
+}
+function advanceMoney(form,key,required=false) {
+  const raw=form.elements[key].value.trim();
+  if (!raw && required) throw Error('Enter a reviewed amount, including zero where applicable.');
+  const value=Number(raw || 0);
+  if (!Number.isFinite(value) || value<0 || value>1e12 || Math.abs(value-advanceCents(value)/100)>1e-8) {
+    throw Error('Enter a non-negative amount with up to two decimal places.');
+  }
+  return value;
+}
+function advanceInput(key,label,value='',attributes='') {
+  return '<label>'+esc(label)+'<input name="'+key+'" value="'+esc(value ?? '')+'" '+attributes+'></label>';
+}
+function advanceAmountInputs(values={}) {
+  return advanceHeads.map(field=>advanceInput(field,fieldLabels[field],values[field],
+    'type="number" min="0" max="1000000000000" step="0.01"'+(field==='taxable'?' required':''))).join('');
+}
+function advanceFormPanel(receipt) {
+  return '<form class="registration-fields" onsubmit="saveAdvanceReceipt(event)">'+
+    advanceInput('reference','Receipt voucher / advance reference',receipt?.reference,'required maxlength="100"')+
+    advanceInput('customer','Customer name or GSTIN',receipt?.customer,'required maxlength="150"')+
+    advanceInput('receiptDate','Advance received on',receipt?.receiptDate,'type="date" min="2025-04-01" max="2026-03-31" required')+
+    advanceInput('paymentDate','GST paid on (if confirmed)',receipt?.paymentDate,'type="date" min="2025-04-01" max="2026-03-31"')+
+    advanceAmountInputs(receipt)+advanceInput('paymentReference','Filed return / payment evidence',receipt?.paymentReference,'maxlength="180"')+
+    '<label>Invoice status<select name="invoiceStatus"><option value="">Awaiting review</option>'+
+    ['No invoice raised','Linked invoices'].map(value=>'<option'+(receipt?.invoiceStatus===value?' selected':'')+'>'+value+'</option>').join('')+'</select></label>'+
+    advanceInput('revenue','Closing balance recognised as revenue, excluding GST',receipt?.revenue,'type="number" min="0" max="1000000000000" step="0.01"')+
+    '<button class="primary">'+(receipt?'Save advance':'Add advance')+'</button></form>';
+}
+function currentAdvance() {
+  return advanceRecords().find(row=>row.id===advanceSelection);
+}
+function recordAdvanceChange(action,reference) {
+  p().useAdvanceRegister=false;
+  p().audit.push({time:new Date().toISOString(),action:action+' · '+reference});
+  save();render();
+}
+function saveAdvanceReceipt(event) {
+  event.preventDefault();
+  const form=event.currentTarget, existing=currentAdvance(), grab=key=>form.elements[key].value.trim();
+  try {
+    const reference=grab('reference'),customer=grab('customer'),receiptDate=grab('receiptDate'),paymentDate=grab('paymentDate');
+    const paymentReference=grab('paymentReference'),invoiceStatus=grab('invoiceStatus');
+    if (!reference || !customer || !fy({date:receiptDate}) || (paymentDate && (!fy({date:paymentDate}) || paymentDate<receiptDate || !paymentReference))) {
+      throw Error('Check the receipt date, customer and reference. Confirm a payment date only with a filed return or payment reference.');
+    }
+    if (advanceRecords().some(row=>row.id!==existing?.id && row.reference.toLowerCase()===reference.toLowerCase() && row.customer.toLowerCase()===customer.toLowerCase())) {
+      throw Error('This reference already exists for this customer. Open that advance to review it.');
+    }
+    const amounts=advanceAmounts(field=>advanceMoney(form,field,field==='taxable'));
+    if (!amounts.taxable || (paymentDate && !heads.some(field=>amounts[field]>0))) throw Error('Enter a positive taxable advance and the applicable tax paid by head.');
+    const links=existing?.links || [];
+    if (links.length && invoiceStatus!=='Linked invoices') throw Error('Remove the invoice links before changing the invoice status.');
+    if (links.some(link=>link.date<receiptDate)) throw Error('An invoice link predates the advance receipt.');
+    const item={id:existing?.id || crypto.randomUUID(),reference,customer,receiptDate,paymentDate,paymentReference,invoiceStatus,links,...amounts,
+      revenue:grab('revenue')===''?null:advanceMoney(form,'revenue',true)};
+    const balance=advanceBalance(item);
+    if (advanceHeads.some(field=>balance[field]<0) || item.revenue>balance.taxable) throw Error('The allocated amount or recognised revenue exceeds the amount available.');
+    if (existing) Object.assign(existing,item);
+    else (p().advanceReceipts ??= []).push(item);
+    advanceSelection=item.id;
+    recordAdvanceChange(existing?'Updated advance receipt':'Added advance receipt',reference);
+  } catch(error) {alert(error.message);}
+}
+function selectAdvance(index) {
+  advanceSelection=advanceRecords()[index]?.id || '';
+  advanceSearch='';
+  render();
+}
+function deleteAdvance() {
+  const receipt=currentAdvance();
+  if (!receipt || !confirm('Remove this advance and its invoice links from the working register?')) return;
+  p().advanceReceipts=advanceRecords().filter(row=>row!==receipt);
+  advanceSelection='';
+  recordAdvanceChange('Removed advance receipt',receipt.reference);
+}
+function advanceInvoiceCandidates() {
+  const text=advanceSearch.trim().toLowerCase();
+  if (text.length<2) return [];
+  const options=new Map();
+  for (const register of ['Sales','GSTR1']) for (const row of rows(register)) {
+    if (!fy(row) || row.kind!=='INV' || !row.invoice || row.date<currentAdvance()?.receiptDate) continue;
+    if (![row.invoice,row.gstin].some(value=>String(value).toLowerCase().includes(text))) continue;
+    const key=[row.invoice,row.date,row.gstin].join('|');
+    if (!options.has(key) && options.size<30) options.set(key,row);
+  }
+  return [...options.values()];
+}
+function searchAdvanceInvoices(event) {
+  event.preventDefault();
+  advanceSearch=event.currentTarget.elements.query.value;
+  render();
+}
+function selectAdvanceInvoice(index) {
+  const row=advanceInvoiceCandidates()[index];
+  const form=$('advance-link-form');
+  if (!row || !form) return;
+  form.elements.invoice.value=row.invoice;
+  form.elements.invoiceDate.value=row.date;
+  form.elements.buyer.value=row.gstin || '';
+}
+function saveAdvanceLink(event) {
+  event.preventDefault();
+  const receipt=currentAdvance(),form=event.currentTarget;
+  if (!receipt) return;
+  try {
+    const invoice=form.elements.invoice.value.trim(),date=form.elements.invoiceDate.value,buyer=form.elements.buyer.value.trim().toUpperCase();
+    if (!invoice || !fy({date}) || date<receipt.receiptDate) throw Error('Enter an invoice raised in FY 2025–26 on or after the date of receipt.');
+    if (/^\d{2}[A-Z0-9]{13}$/i.test(receipt.customer) && buyer!==receipt.customer.toUpperCase()) {
+      throw Error('Check whether the invoice belongs to the same customer GSTIN.');
+    }
+    if (receipt.links.some(row=>row.invoice.toUpperCase()===invoice.toUpperCase() && row.date===date && row.buyer===buyer)) {
+      throw Error('This invoice is already linked to this advance. Remove the existing link before replacing it.');
+    }
+    const amounts=advanceAmounts(field=>advanceMoney(form,field,field==='taxable'));
+    const balance=advanceBalance(receipt);
+    if (!amounts.taxable || advanceHeads.some(field=>advanceCents(amounts[field])>advanceCents(balance[field]))) {
+      throw Error('Enter a positive allocation within the unadjusted balance for every tax head.');
+    }
+    const matches=row=>String(row.invoice).trim().toUpperCase()===invoice.toUpperCase() &&
+      row.date===date && String(row.gstin || '').trim().toUpperCase()===buyer && row.kind==='INV';
+    const books=rows('Sales').filter(matches), portal=books.length?[]:rows('GSTR1').filter(matches);
+    const source=books.length?books:portal;
+    if (source.length) {
+      const used=advanceRecords().flatMap(row=>row.links).filter(link=>link.invoice.toUpperCase()===invoice.toUpperCase() &&
+        link.date===date && link.buyer===buyer).reduce((sum,link)=>sum+advanceCents(link.taxable),0);
+      if (used+advanceCents(amounts.taxable)>source.reduce((sum,row)=>sum+advanceCents(row.taxable),0)) {
+        throw Error('Total advance allocated to this invoice exceeds its imported taxable value.');
+      }
+    }
+    receipt.links.push({invoice,date,buyer,...amounts});
+    receipt.invoiceStatus='Linked invoices';
+    receipt.revenue=null;
+    recordAdvanceChange('Linked advance to '+invoice,receipt.reference);
+  } catch(error) {alert(error.message);}
+}
+function removeAdvanceLink(index) {
+  const receipt=currentAdvance();
+  if (!receipt?.links[index] || !confirm('Remove this invoice link from the advance?')) return;
+  receipt.links.splice(index,1);
+  receipt.invoiceStatus=receipt.links.length?'Linked invoices':'';
+  receipt.revenue=null;
+  recordAdvanceChange('Removed advance invoice link',receipt.reference);
+}
+function setAdvanceApproval(enabled) {
+  if (enabled && (!advanceSummary(p()).ready || !confirm('Confirm the register covers all relevant FY 2025–26 advances for this GSTIN and all allocations and accounting amounts have been reviewed. Use its figures in the annual drafts?'))) return;
+  p().useAdvanceRegister=enabled;
+  p().audit.push({time:new Date().toISOString(),action:enabled?'Approved advance schedule for draft forms':'Stopped using advance schedule in draft forms'});
+  save();render();
+}
+function advanceLinksPanel(receipt) {
+  const candidates=advanceInvoiceCandidates();
+  return sheetPanel('Map invoices raised during the financial year',
+    '<p>Leave this section empty when no invoice was raised and choose <strong>No invoice raised</strong> above. Link each invoice and enter only the portion settled by this advance, including the GST amount adjusted under each head. For a partly adjusted advance, report only its closing balance.</p>'+
+    '<form class="toolbar" onsubmit="searchAdvanceInvoices(event)">'+advanceInput('query','Find an imported invoice',advanceSearch,'minlength="2" required')+
+    '<button>Find invoice</button></form>'+
+    (advanceSearch?workspaceTable(candidates.map((row,index)=>({...row,index})),[column('invoice','Invoice'),column('gstin','Customer GSTIN'),
+      column('date','Invoice date'),column('taxable','Invoice taxable value',true)],'No imported matches. You can enter the verified invoice below.',
+      row=>'<button onclick="selectAdvanceInvoice('+row.index+')">Use invoice</button>'):'')+
+    '<form id="advance-link-form" class="registration-fields" onsubmit="saveAdvanceLink(event)">'+
+    advanceInput('invoice','Invoice number','','required maxlength="100"')+
+    advanceInput('invoiceDate','Invoice date','','type="date" min="2025-04-01" max="2026-03-31" required')+
+    advanceInput('buyer','Invoice customer GSTIN, if registered','','maxlength="15"')+
+    advanceAmountInputs()+'<button class="primary">Link invoice allocation</button></form>'+
+    workspaceTable(receipt.links.map((row,index)=>({...row,index})),[
+      column('invoice','Invoice number'),column('date','Invoice date'),column('buyer','Customer GSTIN'),
+      ...advanceHeads.map(field=>column(field,fieldLabels[field],true))],'No invoices are linked.',
+      row=>'<button onclick="removeAdvanceLink('+row.index+')">Remove link</button>'));
+}
+function advancePanel() {
+  if (!p()) return sheetPanel('Advance receipts','<p>Add or select a GSTIN to enter advance receipts.</p><button onclick="go(\'GSTIN Master\')">Open GSTIN Master</button>');
+  const receipt=currentAdvance(), summary=advanceSummary(p());
+  const records=advanceRecords().map((row,index)=>({...row,...advanceBalance(row),index}));
+  return sheetPanel('Advance receipts and adjustments',
+    '<p>Enter outward taxable advances received in FY 2025–26. Confirm GST payment using filed evidence. After linking all invoices raised by 31 March, enter the GST-exclusive part of the remaining advance already recognised as revenue. Enter zero when none was recognised. Entries with missing evidence stay out of proposed figures. Advances refunded or otherwise disposed of require a separately reviewed adjustment.</p>'+
+    metrics([['Advance receipts',records.length],['Needs review',summary.pending.length],['Proposed 4F taxable value',money(summary.amounts.taxable)],
+      ['Proposed 5C turnover adjustment',money(summary.unrecognised)]])+
+    workspaceTable(records,[column('reference','Receipt reference'),column('customer','Customer'),column('receiptDate','Received on'),
+      column('invoiceStatus','Invoice status'),column('taxable','Closing taxable advance',true),column('revenue','Recognised revenue',true)],
+      'No advances entered.',row=>'<button onclick="selectAdvance('+row.index+')">Open advance</button>')+
+    '<div class="toolbar"><button onclick="selectAdvance(-1)">New advance</button>'+
+    (p().useAdvanceRegister?'<span>Approved for annual drafts</span><button onclick="setAdvanceApproval(false)">Stop using this schedule</button>':
+      '<button '+(summary.ready?'':'disabled ')+'onclick="setAdvanceApproval(true)">Use reviewed schedule in drafts</button>')+'</div>'+
+    '<p>Review GSTR-9 Table 4F against the portal and GSTR-9C Table 5C against audited turnover. Reviewed form inputs and audited 5C allocations take precedence. Editing the register reopens approval.</p>')+
+    sheetPanel(receipt?'Edit advance receipt':'Add an advance receipt',advanceFormPanel(receipt)+
+      (receipt?'<button onclick="deleteAdvance()">Remove advance</button>':''))+
+    (receipt?advanceLinksPanel(receipt):'');
+}
+function advanceWorkingRows(project) {
+  return advanceRecords(project).map(row=>{
+    const balance=advanceBalance(row),ready=!!row.paymentDate && !!row.invoiceStatus &&
+      (row.invoiceStatus!=='Linked invoices' || !!row.links.length) && row.revenue!=null;
+    return {'Receipt reference':row.reference,'Customer':row.customer,'Receipt date':row.receiptDate,'GST paid on':row.paymentDate,
+      'Payment evidence':row.paymentReference,'Invoice status':row.invoiceStatus,'Original taxable advance':row.taxable,
+      'Linked invoices':row.links.map(item=>item.invoice+' · '+item.date).join(' | '),
+      'Taxable allocation':row.links.reduce((sum,link)=>sum+advanceCents(link.taxable),0)/100,
+      'Closing taxable advance':balance.taxable,'Closing IGST':balance.igst,'Closing CGST':balance.cgst,
+      'Closing SGST / UTGST':balance.sgst,'Closing Cess':balance.cess,'Revenue recognised':row.revenue,
+      'Reviewed 5C proposal':ready?rnd(balance.taxable-row.revenue):null,'State':ready?'Reviewed evidence entered':'Needs review',
+      'Used in draft schedule':ready && project.useAdvanceRegister?'Yes, subject to reviewed overrides':'No'};
+  });
+}
+function advanceInvoiceWorkingRows(project) {
+  return advanceRecords(project).flatMap(row=>row.links.map(link=>({'Receipt reference':row.reference,'Invoice number':link.invoice,
+    'Invoice date':link.date,'Customer GSTIN':link.buyer,'Taxable advance allocated':link.taxable,IGST:link.igst,CGST:link.cgst,
+    'SGST / UTGST':link.sgst,Cess:link.cess})));
+}
+const renderBeforeAdvances=render;
+render=function() {
+  if (page===advancePage) {
+    renderWorkspaceNavigation();renderRegistrationSelectors();
+    $('view').innerHTML='<h2>Advance receipts</h2>'+advancePanel();
+  } else renderBeforeAdvances();
+};
 
 
 startStudio();
