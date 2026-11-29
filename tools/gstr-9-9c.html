@@ -1,4 +1,11 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GST Annual Return Studio | FY 2025-26</title><meta name="description" content="Prepare GSTR-9 and GSTR-9C drafts for FY 2025–26. Review GST reconciliations and export Excel and PDF workings.">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Free GSTR-9 &amp; GSTR-9C Preparation Tool | FY 2025–26</title>
+<meta name="description" content="Prepare GSTR-9 and GSTR-9C free for FY 2025–26. Reconcile books with GST returns, edit annual return drafts and download Excel workings and PDF drafts.">
+<link rel="canonical" href="https://gstreconciliation.in/tools/gstr-9-9c.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GST Reconciliation">
+<meta property="og:title" content="Free GSTR-9 &amp; GSTR-9C Preparation Tool | FY 2025–26">
+<meta property="og:description" content="Prepare GSTR-9 and GSTR-9C free for FY 2025–26. Reconcile books with GST returns, edit annual return drafts and download Excel workings and PDF drafts.">
+<meta property="og:url" content="https://gstreconciliation.in/tools/gstr-9-9c.html">
 <style>
 body { color:#152a4d; background:#f5f8fc; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
 body > header { background:#061a38; gap:16px; border-bottom:1px solid #2a4262; }
@@ -10,9 +17,28 @@ header small { color:#d9e5f5; }
 #view .panel { border-color:#e2e8f0; }
 #nav button:focus-visible,.site-home:focus-visible { outline:2px solid #45b7ff; outline-offset:2px; }
 @media(max-width:560px) { body > header { flex-wrap:wrap; } }
+.annual-intro,.annual-overview{max-width:1180px;margin:0 auto;padding:18px 24px;line-height:1.6}
+.annual-intro p,.annual-overview h2{margin:0 0 8px}.annual-links{display:flex;flex-wrap:wrap;gap:6px 20px}.annual-links a{color:#0b438d;font-weight:700}
+.annual-overview{padding-block:28px}.annual-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}.annual-overview-grid section{background:white;border:1px solid #dce6f4;border-radius:12px;padding:14px}.annual-overview-grid h3{margin:0 0 6px}.annual-overview-grid p{margin:0}
 </style><style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#18304b;background:#f1f5fa}header{background:#123c72;color:white;padding:20px 28px;display:flex;justify-content:space-between;align-items:center}h1{font-size:23px;margin:0}small{color:inherit;opacity:.8}aside{width:220px;background:white;padding:16px;position:sticky;top:0;height:100vh}main{display:flex}article{flex:1;min-width:0;padding:24px}button,select,input{font:inherit;padding:9px;border:1px solid #c6d4e5;border-radius:6px;background:white;color:#17365d}button{cursor:pointer}button.primary{background:#1758a5;color:white;border:0}nav button{display:block;width:100%;text-align:left;margin:5px 0;border:0}nav button.active{background:#e0edff;color:#124f9a;font-weight:700}.panel{background:white;border:1px solid #dce5ef;border-radius:10px;padding:18px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.metric{font-size:25px;font-weight:700;color:#1758a5;margin-top:8px}.scroll{overflow:auto;max-height:65vh}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:10px;border-bottom:1px solid #e1e8f0;text-align:left}th{background:#eaf1fa;position:sticky;top:0}td input{width:110px}td:first-child{white-space:normal}.warn{color:#9a5200;background:#fff4dd;padding:12px;border-radius:6px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}h2{margin-top:0}footer{padding:20px;text-align:center;color:#52677e}@media(max-width:700px){main{display:block}aside{width:auto;height:auto;position:static}nav{display:flex;overflow:auto}nav button{width:auto;white-space:nowrap}article{padding:12px}}@media print{aside,header,.toolbar,button,footer{display:none}article{padding:0}.scroll{max-height:none;overflow:visible}}
-</style><header><div><a class="site-home" href="/"><span class="site-mark" aria-hidden="true">GST</span> GST Reconciliation home</a><h1>GST Annual Return Studio</h1><small>gstreconciliation.in · FY 2025-26 · Local preparation and review</small></div><div class="registration-pickers" role="group" aria-label="GST registration"><label>Company<select aria-label="Company" id="company-picker" onchange="changeRegistrationFilter('company',this.value)"></select></label><label>State / UT<select aria-label="State / UT" id="state-picker" onchange="changeRegistrationFilter('state',this.value)"></select></label><label>GSTIN<select aria-label="GSTIN" id="gst" onchange="selectRegistrationGSTIN(this.value)"></select></label></div></header><main><aside><nav id="nav"></nav></aside><article id="view"><noscript>Enable JavaScript to use GST Annual Return Studio.</noscript><p id="startup-status">Starting GST Annual Return Studio…</p></article></main><footer>Independent working utility · Not a GST portal filing utility · Review all figures before use</footer>
+</style><header><div><a class="site-home" href="/"><span class="site-mark" aria-hidden="true">GST</span> GST Reconciliation home</a><h1>Free GSTR-9 &amp; GSTR-9C Preparation Tool</h1><small>FY 2025–26 · Annual return and reconciliation statement</small></div><div class="registration-pickers" role="group" aria-label="GST registration"><label>Company<select aria-label="Company" id="company-picker" onchange="changeRegistrationFilter('company',this.value)"></select></label><label>State / UT<select aria-label="State / UT" id="state-picker" onchange="changeRegistrationFilter('state',this.value)"></select></label><label>GSTIN<select aria-label="GSTIN" id="gst" onchange="selectRegistrationGSTIN(this.value)"></select></label></div></header>
+<div class="annual-intro">
+  <p>Reconcile your books with GST returns, review turnover, tax and input tax credit (ITC) differences, and download editable workings and annual return drafts.</p>
+  <div class="annual-links"><a href="#workspace" onclick="if(typeof go==='function')go('Dashboard')">Open preparation workspace</a>
+  <a href="#workspace" onclick="if(typeof go==='function')go('How to use')">Read the step-by-step guide</a>
+  <a href="#about-annual-tool">See what the tool covers</a></div>
+</div><main id="workspace"><aside><nav id="nav"></nav></aside><article id="view"><noscript>Enable JavaScript to use GST Annual Return Studio.</noscript><p id="startup-status">Starting GST Annual Return Studio…</p></article></main>
+<section id="about-annual-tool" class="annual-overview" aria-labelledby="annual-overview-title">
+  <h2 id="annual-overview-title">Prepare your GST annual return for FY 2025–26</h2>
+  <p>Use this free browser-based tool to prepare <strong>Form GSTR-9</strong>, the GST annual return, and <strong>Form GSTR-9C</strong>, the reconciliation statement where applicable. Work separately for each GSTIN and review the figures before entering them on the GST Portal.</p>
+  <div class="annual-overview-grid">
+    <section><h3>Import books and GST Portal data</h3><p>Download Excel templates for sales, purchases, ITC claims and trial balance. Import supported GSTR-1, GSTR-2B, filed GSTR-3B PDFs, the GSTR-9 annual snapshot and Table 8A files.</p></section>
+    <section><h3>Investigate differences</h3><p>Compare invoices, monthly return totals and annual figures. Review turnover, outward tax, ITC, reverse charge and subsequent-year adjustments. Check the supporting records before accepting a suggested figure.</p></section>
+    <section><h3>Review drafts and export reports</h3><p>Auto-fill and edit supported GSTR-9 and GSTR-9C tables. Download draft PDFs for manual portal entry and an Excel workbook with linked workings and source evidence.</p></section>
+    <section><h3>Keep GST records in your browser</h3><p>The Studio processes records locally and saves workspaces in IndexedDB. It does not require GST Portal credentials or cloud storage. Use Export centre to back up or clear your workspace.</p></section>
+  </div>
+</section><footer>Independent working utility · Not a GST portal filing utility · Review all figures before use</footer>
 <script>window.addEventListener("error",()=>{const node=document.getElementById("startup-status");if(node)node.textContent="Studio could not start. Open the complete HTML file in an up-to-date browser.";});</script>
 <script>
 /*!
