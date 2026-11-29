@@ -12,7 +12,7 @@ header small { color:#d9e5f5; }
 @media(max-width:560px) { body > header { flex-wrap:wrap; } }
 </style><style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#18304b;background:#f1f5fa}header{background:#123c72;color:white;padding:20px 28px;display:flex;justify-content:space-between;align-items:center}h1{font-size:23px;margin:0}small{color:inherit;opacity:.8}aside{width:220px;background:white;padding:16px;position:sticky;top:0;height:100vh}main{display:flex}article{flex:1;min-width:0;padding:24px}button,select,input{font:inherit;padding:9px;border:1px solid #c6d4e5;border-radius:6px;background:white;color:#17365d}button{cursor:pointer}button.primary{background:#1758a5;color:white;border:0}nav button{display:block;width:100%;text-align:left;margin:5px 0;border:0}nav button.active{background:#e0edff;color:#124f9a;font-weight:700}.panel{background:white;border:1px solid #dce5ef;border-radius:10px;padding:18px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.metric{font-size:25px;font-weight:700;color:#1758a5;margin-top:8px}.scroll{overflow:auto;max-height:65vh}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:10px;border-bottom:1px solid #e1e8f0;text-align:left}th{background:#eaf1fa;position:sticky;top:0}td input{width:110px}td:first-child{white-space:normal}.warn{color:#9a5200;background:#fff4dd;padding:12px;border-radius:6px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}h2{margin-top:0}footer{padding:20px;text-align:center;color:#52677e}@media(max-width:700px){main{display:block}aside{width:auto;height:auto;position:static}nav{display:flex;overflow:auto}nav button{width:auto;white-space:nowrap}article{padding:12px}}@media print{aside,header,.toolbar,button,footer{display:none}article{padding:0}.scroll{max-height:none;overflow:visible}}
-</style><header><div><a class="site-home" href="/"><span class="site-mark" aria-hidden="true">GST</span> GST Reconciliation home</a><h1>GST Annual Return Studio</h1><small>gstreconciliation.in · FY 2025-26 · Local preparation and review</small></div><select id="gst" onchange="switchGST(this.value)"></select></header><main><aside><nav id="nav"></nav></aside><article id="view"><noscript>Enable JavaScript to use GST Annual Return Studio.</noscript><p id="startup-status">Starting GST Annual Return Studio…</p></article></main><footer>Independent working utility · Not a GST portal filing utility · Review all figures before use</footer>
+</style><header><div><a class="site-home" href="/"><span class="site-mark" aria-hidden="true">GST</span> GST Reconciliation home</a><h1>GST Annual Return Studio</h1><small>gstreconciliation.in · FY 2025-26 · Local preparation and review</small></div><div class="registration-pickers" role="group" aria-label="GST registration"><label>Company<select aria-label="Company" id="company-picker" onchange="changeRegistrationFilter('company',this.value)"></select></label><label>State / UT<select aria-label="State / UT" id="state-picker" onchange="changeRegistrationFilter('state',this.value)"></select></label><label>GSTIN<select aria-label="GSTIN" id="gst" onchange="selectRegistrationGSTIN(this.value)"></select></label></div></header><main><aside><nav id="nav"></nav></aside><article id="view"><noscript>Enable JavaScript to use GST Annual Return Studio.</noscript><p id="startup-status">Starting GST Annual Return Studio…</p></article></main><footer>Independent working utility · Not a GST portal filing utility · Review all figures before use</footer>
 <script>window.addEventListener("error",()=>{const node=document.getElementById("startup-status");if(node)node.textContent="Studio could not start. Open the complete HTML file in an up-to-date browser.";});</script>
 <script>
 /*!
@@ -3911,7 +3911,7 @@ const guideSections=[
   ]],
   ['GSTIN Master',[
     ['Create a registration','Enter the GSTIN, legal name and principal place of business. Add the city or district and PIN code. Check the State / UT inferred from the GSTIN prefix.'],
-    ['Switch registrations','Use the selector at the top of the screen before uploading, editing or exporting. Registration details appear in reports. Each GSTIN has its own records and figures.']
+    ['Switch registrations','In the header, select the company. For a single GSTIN, the State / UT and GSTIN fill automatically. For multiple registrations, select the State / UT. If that state has more than one GSTIN, select the required GSTIN. You can also select a GSTIN directly. Check the active registration before uploading, editing or exporting. Registration details appear in reports. Each GSTIN has its own records and figures.']
   ]],
   ['Data Upload',[
     ['Choose the data type','Select the register first. Use Download Excel template for accounting records and prepared summaries. Keep the original sheet names and headers, and follow the workbook Instructions sheet.'],
@@ -3994,6 +3994,72 @@ function publicGuidePanel() {
 }
 pages.push('How to use');
 studioStyles.textContent += '.guide-links{display:flex;flex-wrap:wrap;gap:8px}.guide-links a{display:inline-block;padding:6px 10px;color:#14497e;background:#edf5ff;border-radius:7px}.guide-section,.guide-template{scroll-margin-top:12px}.guide-section summary,.guide-template summary{cursor:pointer;color:#14497e;font-weight:750}.guide-section h4{margin-bottom:5px}.guide-section p{line-height:1.55}.guide-section ol{padding-left:22px}.guide-template{border-top:1px solid #dae5f1;padding:10px 0}.guide-template h5{font-size:14px;margin:12px 0 0}.guide-table{overflow-x:auto}.guide-links a:focus-visible,.guide-section summary:focus-visible{outline:2px solid #1769e0;outline-offset:2px}';
+
+
+let companySelection='', stateSelection='';
+function companyKey(gstin) {
+  const pan=String(gstin).slice(2,12);
+  return gstin!==sampleRegistration && /^[A-Z]{5}\d{4}[A-Z]$/.test(pan)?pan:gstin;
+}
+function registrationChoices() {
+  return Object.entries(db.projects).map(([gstin,project])=>{
+    const profile=registrationDetails(project,gstin);
+    return {gstin,company:companyKey(gstin),name:profile.legalName.trim(),state:profile.state || 'State not specified'};
+  });
+}
+function renderRegistrationSelectors() {
+  const records=registrationChoices();
+  const active=records.find(item=>item.gstin===db.active);
+  if (active) {
+    companySelection=active.company;
+    stateSelection=active.state;
+  } else if (companySelection && !records.some(item=>item.company===companySelection)) {
+    companySelection='';
+    stateSelection='';
+  }
+  const companies=new Map();
+  for (const record of records) {
+    if (!companies.get(record.company)) companies.set(record.company,record.name);
+  }
+  const labels=Array.from(companies,([key,name])=>[key,name || (key===sampleRegistration?'Sample workspace':'Unnamed company ('+key+')')]);
+  const nameCounts=new Map();
+  for (const [,label] of labels) nameCounts.set(label.toLowerCase(),(nameCounts.get(label.toLowerCase()) || 0)+1);
+  const scope=records.filter(record=>!companySelection || record.company===companySelection);
+  const states=Array.from(new Set(scope.map(record=>record.state))).sort();
+  if (!states.includes(stateSelection)) stateSelection='';
+  const options=(placeholder,choices,value)=>'<option value="">'+placeholder+'</option>'+
+    choices.map(([key,label])=>'<option value="'+esc(key)+'"'+(key===value?' selected':'')+'>'+esc(label)+'</option>').join('');
+  $('company-picker').innerHTML=options('Select company',labels
+    .map(([key,label])=>[key,nameCounts.get(label.toLowerCase())>1?label+' ('+key+')':label])
+    .sort((a,b)=>a[1].localeCompare(b[1])),companySelection);
+  $('state-picker').innerHTML=options('Select State / UT',states.map(state=>[state,state]),stateSelection);
+  const matching=active?records:scope.filter(record=>!stateSelection || record.state===stateSelection);
+  $('gst').innerHTML=options('Select GSTIN',matching.map(record=>[record.gstin,
+    record.gstin===sampleRegistration?'Sample workspace':record.gstin]).sort((a,b)=>a[1].localeCompare(b[1])),db.active);
+  for (const id of ['company-picker','state-picker','gst']) $(id).disabled=!records.length;
+}
+function changeRegistrationFilter(field,value) {
+  if (importInProgress || workflowBusy || window.studioClearing) {renderRegistrationSelectors();return;}
+  if (field==='company') {
+    companySelection=value;
+    stateSelection='';
+  } else {
+    stateSelection=value;
+  }
+  const matches=registrationChoices().filter(record=>
+    (!companySelection || record.company===companySelection) && (!stateSelection || record.state===stateSelection));
+  switchGST((companySelection || stateSelection) && matches.length===1?matches[0].gstin:'');
+}
+function selectRegistrationGSTIN(value) {
+  if (importInProgress || workflowBusy || window.studioClearing) {renderRegistrationSelectors();return;}
+  switchGST(value);
+}
+const renderBeforeRegistrationSelectors=render;
+render=function() {
+  renderBeforeRegistrationSelectors();
+  renderRegistrationSelectors();
+};
+studioStyles.textContent+='.registration-pickers{display:flex;flex-wrap:wrap;gap:8px 12px;max-width:100%;min-width:0}.registration-pickers label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:650;color:#e5efff}.registration-pickers select{width:100%;min-width:0;max-width:235px}.registration-pickers label:last-child select{min-width:min(154px,100%)}@media(max-width:850px){body>header{flex-wrap:wrap}.registration-pickers{width:100%}}@media(max-width:480px){.registration-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.registration-pickers label:last-child{grid-column:1/-1}.registration-pickers select{max-width:none}}';
 
 
 startStudio();
