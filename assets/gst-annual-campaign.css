@@ -1,0 +1,11 @@
+#gst-annual-campaign{display:block;position:relative;top:auto;width:100%;max-width:none;height:auto;margin:0;padding:0;background:#0b3568;color:#fff;border:0;border-bottom:1px solid #41668c;box-shadow:none;font:14px/1.4 system-ui,sans-serif}
+#gst-annual-campaign>div{display:flex;align-items:center;justify-content:space-between;gap:10px 24px;max-width:1216px;margin:0 auto;padding:10px 24px}
+#gst-annual-campaign p{margin:0;color:#fff}
+#gst-annual-campaign strong,#gst-annual-campaign span{display:block}
+#gst-annual-campaign span{margin-top:2px;color:#deebfb;font-size:13px}
+#gst-annual-campaign a{flex:none;display:inline-block;border-radius:7px;padding:8px 12px;background:#fff;color:#103e72;font-weight:750;text-decoration:none}
+#gst-annual-campaign a:hover{text-decoration:underline}
+#gst-annual-campaign a:focus-visible{outline:2px solid #9bdeff;outline-offset:3px}
+@media(max-width:650px){#gst-annual-campaign>div{flex-wrap:wrap;padding:10px 16px}}
+@media print{#gst-annual-campaign{display:none!important}}
+

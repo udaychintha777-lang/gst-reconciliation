@@ -20,6 +20,7 @@ on:
       - "orders/**"
       - "apply_gst_homepage_width_standard.py"
       - "scripts/generate_site.py"
+      - "scripts/install_annual_campaign.py"
       - "scripts/build_legal_library.py"
       - ".github/workflows/auto-update-gst-site.yml"
   workflow_dispatch:
@@ -45,6 +46,9 @@ jobs:
 
       - name: Generate GST Legal Library index
         run: python scripts/build_legal_library.py
+
+      - name: Include the annual return campaign on public pages
+        run: python scripts/install_annual_campaign.py
 
       - name: Commit generated and standardized files
         run: |
