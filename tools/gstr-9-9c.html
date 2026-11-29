@@ -3903,25 +3903,98 @@ function localDataActions() {
     '<button onclick="clearWorkspace(true)">Clear all Studio data</button></div>'+
     '<p class="muted">Close other Studio tabs before clearing data. Clearing a workspace removes saved records from this browser. It does not remove Excel, PDF or JSON files already downloaded.</p>';
 }
+const guideSections=[
+  ['Dashboard',[
+    ['Get started','Select a GSTIN from the header, create a workspace, or use Upload GST Portal files. Recognised portal downloads can identify the GSTIN. For accounting templates, select the workspace first and use Data Upload.'],
+    ['Practice first','Open full-year sample workspace to explore synthetic records, reconciliation differences and draft forms. Switch back to your own GSTIN before importing your records.'],
+    ['Prepare your draft','After checking the upload results and source coverage, choose Analyse & review. Resolve or explain differences before choosing Auto-fill GSTR-9 & GSTR-9C.']
+  ]],
+  ['GSTIN Master',[
+    ['Create a registration','Enter the GSTIN, legal name and principal place of business. Add the city or district and PIN code. Check the State / UT inferred from the GSTIN prefix.'],
+    ['Switch registrations','Use the selector at the top of the screen before uploading, editing or exporting. Registration details appear in reports. Each GSTIN has its own records and figures.']
+  ]],
+  ['Data Upload',[
+    ['Choose the data type','Select the register first. Use Download Excel template for accounting records and prepared summaries. Keep the original sheet names and headers, and follow the workbook Instructions sheet.'],
+    ['Prepare dates and amounts','Use YYYY-MM-DD for dates and YYYY-MM for return and booking periods. Enter INR amounts as numbers under the correct tax heads. Use negative amounts for credit notes and follow the special sign rules in the reversal template. For invoice registers, enter the supplier or customer GSTIN as indicated.'],
+    ['Check the batch results','Review the imported, skipped or failed status against each file. Compare source totals and period coverage in Registers. A file accepted by the importer still needs a completeness check. Use one complete GSTR-2B source per period.'],
+    ['Identify next-year entries','Enter the original document date and actual filing date or claim period in the respective GSTR-1 and ITC claims registers. Use Next-year adjustments for verified items that need a specific GSTR-9 classification. Check eligibility, the applicable cut-off and possible overlap with automatic proposals.']
+  ]],
+  ['Registers',[
+    ['Choose a view','Select the register, financial year and one or more months. Open the month selector and choose Apply months. Use the available search and classification filters, and check the selection before downloading the filtered CSV.'],
+    ['Inspect a record','Use View / edit to open the complete record and see its source. Compare the amount and filing period with the original before saving a correction. Confirm that edits are reflected in the next review.'],
+    ['Read filed GSTR-3B','Choose the relevant outward supply, ITC or tax payment view. Consolidated totals gives a total per statutory row. Compare selected months places the period figures side by side.']
+  ]],
+  ['Monthly reconciliation',[
+    ['Compare return periods','Choose the reconciliation and select the financial year and months. All amounts displays taxable value, IGST, CGST, SGST / UTGST and Cess together. Choose a single amount to focus on one difference.'],
+    ['Investigate and export','Compare the source columns using the names displayed for that control. Check for missing source months before interpreting a difference. Use Control Excel or Control PDF for the selected reconciliation.']
+  ]],
+  ['Invoice reconciliation',[
+    ['Review document differences','Select the comparison and return periods. Inspect the source amounts, document identity, filing or claim month and the exception shown. Start with missing documents, duplicates and tax-head differences. Verify amendments and credit notes against their original records.'],
+    ['Record the outcome','Use the available review status and resolution note for the control. Export the selected result with Control Excel or Control PDF. Large workspaces can be reviewed and exported one control or a few months at a time.']
+  ]],
+  ['Compliance review',[
+    ['Work through the audit findings','Open each finding to see the difference, the evidence to obtain and suggested follow-up. Check filing coverage and actual portal notices before deciding how to respond to a Rule 88C or 88D screening item.'],
+    ['Complete manual checks','Review checklist topics that require information outside the uploaded records. Download the GST audit review PDF to retain the findings and proposed checks.']
+  ]],
+  ['Annual controls',[
+    ['Compare annual figures','Choose the control for turnover, tax, input tax credit, reverse charge, GSTR-9 Table 8A, rate or HSN comparisons as applicable. Verify the comparison periods and available sources.'],
+    ['Resolve differences','Drill into the related register or reconciliation, record the reason for a remaining difference and export the control working where needed.']
+  ]],
+  ['GSTR-9',[
+    ['Auto-fill and review each table','Choose Auto-fill GSTR-9 & GSTR-9C, then open the statutory table tabs. Check outward supplies, ITC, taxes paid, subsequent-year disclosures and HSN summaries against their sources. Review amounts imported from the annual portal snapshot alongside the working figures.'],
+    ['Edit draft values','Enter reviewed figures where the field is editable. A dash indicates missing evidence or an incomplete calculation. Enter zero after confirming the line is nil. Recheck the dependent totals.'],
+    ['Check ITC and subsequent-year rows','Review Table 6 by inputs, capital goods and input services where classified. Check Table 8 against the available portal evidence. Verify the invoice date, filing or claim period, tax head and adjustment code on items relating to next-year returns.']
+  ]],
+  ['GSTR-9C',[
+    ['Review the audited inputs','Use Trial balance and GSTR-9C allocations for verified GSTIN-level figures, then review the turnover, tax and ITC reconciliation tabs. Enter the reasons for differences where applicable.'],
+    ['Check Table 9 rate-wise liability','Compare rate rows and tax heads with the underlying books and returns. GSTR-1 can supply provisional amounts where classified sales books are missing. Review each amount and the difference against the annual return.'],
+    ['Check Table 12 booking and claims','For earlier-year invoices claimed this year, verify whether the ITC was booked earlier before accepting a 12B proposal. For current-year purchases claimed next year, confirm the purchase record and both years of claims before accepting 12C. Review audited allocations and manual entries alongside any proposals.']
+  ]],
+  ['Validation & audit',[
+    ['Check before exporting','Review warnings for missing or inconsistent data and inspect the audit trail. Follow up in the corresponding register or form, then rerun the relevant reconciliation before finalising the draft.']
+  ]],
+  ['Summary report',[
+    ['Read the annual picture','Open Summary report from Dashboard. Review source coverage, audited turnover, GSTR-1, GSTR-3B, ITC and subsequent-year figures, Table 8 differences and control results. Read source comparisons alongside their covered periods.'],
+    ['Share a working copy','Use the summary PDF or working Excel to share the figures and unresolved items with your reviewer.']
+  ]],
+  ['Export centre',[
+    ['Pick the report','Working Excel includes the forms, workings, reconciliations and audit material. Forms and source trace Excel focuses on the forms and supporting evidence. Consolidated reconciliation Excel includes control worksheets, while the overview gives a compact review list. Use the working or audit PDF for review and the separate GSTR-9 and GSTR-9C PDFs for manual portal entry.'],
+    ['Trace a figure in Excel','Open GSTR-9 Form or GSTR-9C Form, click a populated amount to reach its working cell, then follow Figure trace to the supporting evidence. Where a link opens the first row of a source group, filter by that group to see the contributing rows. Changes in Excel stay in the workbook.'],
+    ['Move or remove saved data','Download backup JSON before changing browser profiles or devices. Restore backup replaces the saved Studio workspaces in the target profile. Use Manage browser data to clear one GSTIN or all Studio workspaces. Keep downloaded workbooks, PDFs and backups secure and manage them separately.']
+  ]]
+];
+const guidePortalFiles=[
+  ['GSTR-1','Original GST Portal JSON or ZIP', 'Outward return documents and summaries. Retain the original invoice references and check the filing period.'],
+  ['GSTR-2B','Original Excel or JSON', 'Inward documents and ITC. Import one complete source per period.'],
+  ['Filed GSTR-3B','Original text PDF', 'Keep the original filename ending in MMYYYY.pdf. Compare parsed tables and payments with the filed PDF.'],
+  ['GSTR-9 annual data','Original annual JSON or ZIP', 'Use the Dashboard importer to load the annual snapshot for the selected GSTIN and FY.'],
+  ['GSTR-9 Table 8A','Original ZIP containing the portal workbook', 'Review the extracted invoice-level ITC in the Table8A register.']
+];
+function guideDataFormats() {
+  const portal=guidePortalFiles.map(item=>'<tr>'+item.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>').join('');
+  const templates=Object.entries(registerDefinitions).map(([register,definition])=>
+    '<details class="guide-template"><summary>'+esc(register)+' worksheet details</summary><p>'+esc(definition.help)+'</p>'+
+    registerTemplateParts(register).map(part=>'<h5>'+esc(part.sheet)+'</h5><p><strong>Required fields</strong><br>'+
+      esc(part.required.map(key=>templateHeading(key,register,part)).join(', '))+'</p><p><strong>All template columns</strong><br>'+
+      esc(part.fields.map(key=>templateHeading(key,register,part)).join(', '))+'</p>').join('')+'</details>').join('');
+  return '<h4>GST Portal downloads</h4><div class="guide-table"><table><thead><tr><th scope="col">Data</th>'+
+    '<th scope="col">File format</th><th scope="col">What to check</th></tr></thead><tbody>'+portal+'</tbody></table></div>'+
+    '<p>The upload limit is 50 MB per file. Use original, readable files. Scanned PDFs and password-protected archives are outside the supported workflow.</p>'+
+    '<h4>Excel templates by data type</h4><p>Expand a data type to see its worksheet names, required fields and available columns.</p>'+templates;
+}
 function publicGuidePanel() {
-  const stages=[
-    ['Create or select your GSTIN','Open GSTIN Master and enter GSTIN, legal name and principal place of business. Select the correct registration before uploading files. The annual forms in this release use FY 2025–26.'],
-    ['Upload original GST Portal downloads','Use Dashboard to upload supported GSTR-1 JSON/ZIP, GSTR-2B Excel/JSON, filed GSTR-3B text PDFs, GSTR-9 annual JSON/ZIP and Table 8A ZIP files. Check the file-by-file result in Data Upload and verify that all applicable periods are available.'],
-    ['Upload books and claims','In Data Upload choose the register, download its Excel template and retain the worksheet names and headers. Upload Sales, Purchase, ITC claims and audited Trial balance allocations as applicable. Use the booking month for purchase accounts and the GSTR-3B claim period for ITC.'],
-    ['Include subsequent-year records','Load next-year GSTR-1 and ITC claim records under the same GSTIN. Supply the original invoice date, actual filing date and claim nature where applicable. Use Next-year adjustments for verified amendments, reversals or differential payments that need manual classification.'],
-    ['Reconcile and investigate','Choose Analyse & review. Compare documents, months and annual totals. Review variations by tax head, missing periods and audit evidence. Use Compliance review for checks and possible follow-up, then record the reason or correction.'],
-    ['Review the annual drafts','Choose Auto-fill GSTR-9 & GSTR-9C. Open each statutory table and enter reviewed values or confirmed nil amounts. For GSTR-9C Table 12, confirm purchase and claim coverage before relying on absence, and verify each proposed booking or claim.'],
-    ['Export and trace figures','In Export centre download the working Excel, audit/reconciliation reports or the two draft PDFs. In Excel open a GSTR form sheet, click an amount to open its working cell, and follow Figure trace to the supporting evidence. Review and enter the final figures on the GST Portal yourself.'],
-    ['Back up or clear your workspace','Use Export centre to download a workspace backup or restore one in the same or a different browser profile. Clear the selected workspace or all Studio data when finished, particularly on a shared computer. Manage already-downloaded files separately.']
-  ];
-  return '<h2>How to use</h2><div class="panel"><h3>Start here</h3><p>'+esc(privacyText)+'</p>'+
-    '<p>Upload limit: 50 MB per file. ZIP and spreadsheet containers are checked before expansion. Scanned and password-protected files are outside the supported upload workflow.</p></div>'+
-    '<ol class="public-guide-steps">'+stages.map(([title,description])=>'<li class="panel"><h3>'+esc(title)+
-      '</h3><p>'+esc(description)+'</p></li>').join('')+'</ol>'+
+  return '<h2>How to use</h2><div class="panel"><h3>Prepare your annual returns</h3><p>'+esc(privacyText)+'</p>'+
+    '<p>For FY 2025–26, work through the tabs below. Start with a GSTIN and the applicable source files. Review coverage and differences before preparing drafts for manual entry on the GST Portal.</p>'+
+    '<nav class="guide-links" aria-label="Guide sections">'+guideSections.map(([title],index)=>
+      '<a href="#guide-'+index+'" onclick="document.getElementById(\'guide-'+index+'\').open=true">'+esc(title)+'</a>').join('')+'</nav></div>'+
+    guideSections.map(([title,steps],index)=>'<details class="panel guide-section" id="guide-'+index+'"'+(index===0?' open':'')+
+      '><summary>'+esc(title)+'</summary><ol>'+steps.map(([heading,description])=>'<li><h4>'+esc(heading)+
+      '</h4><p>'+esc(description)+'</p></li>').join('')+'</ol>'+(title==='Data Upload'?guideDataFormats():'')+'</details>').join('')+
     (p()?'<div class="panel"><h3>Manage browser data</h3>'+localDataActions()+'</div>':'');
 }
 pages.push('How to use');
-studioStyles.textContent += '.public-guide-steps{padding-left:28px;max-width:950px}.public-guide-steps li::marker{font-weight:750;color:#175388}.public-guide-steps h3{margin-top:0}.public-guide-steps p{margin-bottom:0;line-height:1.55}';
+studioStyles.textContent += '.guide-links{display:flex;flex-wrap:wrap;gap:8px}.guide-links a{display:inline-block;padding:6px 10px;color:#14497e;background:#edf5ff;border-radius:7px}.guide-section,.guide-template{scroll-margin-top:12px}.guide-section summary,.guide-template summary{cursor:pointer;color:#14497e;font-weight:750}.guide-section h4{margin-bottom:5px}.guide-section p{line-height:1.55}.guide-section ol{padding-left:22px}.guide-template{border-top:1px solid #dae5f1;padding:10px 0}.guide-template h5{font-size:14px;margin:12px 0 0}.guide-table{overflow-x:auto}.guide-links a:focus-visible,.guide-section summary:focus-visible{outline:2px solid #1769e0;outline-offset:2px}';
+
 
 startStudio();
 </script>
