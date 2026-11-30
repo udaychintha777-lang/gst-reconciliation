@@ -1286,7 +1286,7 @@ async function exportWorkingWorkbook(traceOnly=false) {
     ['GSTR9C table 16',annualCLiabilities().itc],['GSTR9C part V',annualCLiabilities().partV],
     ['GSTR3B payments',filedPaymentExport()],
     ['GSTR9C working',model.statement],['Source coverage',sourceSummary()],
-    ['Findings and actions',analyseProject()],['Invoice resolutions',vrWorkingRows(p())],
+    ['Findings and actions',analyseProject()],['Invoice resolutions',vrWorkingRows(p())],['Three-way ITC',uxThreeExportRows(p())],
     ['Control index',reconciliationSpecs.map(([control,,,grouping],i)=>({sheet:'Control '+String(i+1).padStart(2,'0'),control,grouping}))],
     ['Compliance',checks()],['Audit',p().audit], ...types.map(name=>[name,rows(name)]),
     ...(traceOnly?[]:reconciliationSpecs.map(([, , ,mode],index)=>['Control '+String(index+1).padStart(2,'0'),reconcileControl(index)]))
@@ -4632,6 +4632,237 @@ render=function(){
   }
 };
 studioStyles.textContent+='.vr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.vr-fields{display:grid;gap:6px}.vr-amount,#vr-review-form>label{display:grid;gap:5px;margin:10px 0}#vr-review-form textarea{width:100%;min-height:76px}#vr-review-form select{max-width:100%}#vr-review-form>label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}#vr-review-form details p{margin:8px 0}';
+
+
+/* Additive usability workspace, FY 2025–26. Source records remain read-only. */
+const uxPages=['Preparation guide','Three-way ITC','Party analysis','Source explorer'];
+for(const name of uxPages)if(!pages.includes(name))pages.push(name);
+const uxCore=['Sales','GSTR1','GSTR3B','Purchase','GSTR2B','ITC claims'];
+let uxGST='',uxQuery='',uxFilter='Exceptions',uxPage=0,uxAmount='tax',uxParty='Purchase',uxPartyQuery='',uxPartyPage=0,uxSourceForm='9',uxSourceKey='',uxSourcePage=0,uxSearch='',uxSearchPage=0;
+function uxReset(){
+  if(uxGST===db.active)return;
+  uxGST=db.active;uxQuery='';uxFilter='Exceptions';uxPage=0;uxAmount='tax';uxParty='Purchase';uxPartyQuery='';uxPartyPage=0;uxSourceKey='';uxSourcePage=0;uxSearch='';uxSearchPage=0;
+}
+function uxCoverage(project,periods=months){
+  return periods.map(period=>({period,...Object.fromEntries(uxCore.map(source=>[source,(project.rows[source]||[]).filter(r=>r.period===period).length]))}));
+}
+function uxCoveragePanel(){
+  const data=uxCoverage(p()),covered=data.reduce((a,r)=>a+uxCore.filter(k=>r[k]>0).length,0),total=data.length*uxCore.length;
+  const body='<div class="scroll"><table class="workspace-table"><thead><tr><th>Return / register month</th>'+
+    uxCore.map(k=>'<th>'+esc(reconciliationSourceLabel(k)==='Books'?registerDefinitions[k].title:reconciliationSourceLabel(k))+'</th>').join('')+'</tr></thead><tbody>'+
+    data.map(r=>'<tr><th scope="row">'+esc(monthLabel(r.period))+'</th>'+uxCore.map(k=>'<td><button class="ux-coverage '+(r[k]?'ux-loaded':'ux-missing')+'" data-source="'+esc(k)+'" data-period="'+esc(r.period)+'" onclick="uxOpenCoverage(this.dataset.source,this.dataset.period,'+(r[k]>0)+')">'+(r[k]?'Records: '+fmt(r[k]):'No rows')+'</button></td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  return sheetPanel('Monthly source coverage',metrics([['Source-months with records',covered+' / '+total],['Without rows',total-covered]])+body,
+    'Presence of rows is not proof of completeness. No rows can mean missing input, nil activity, or a different filing frequency. Click to inspect records or open the correct upload register.');
+}
+function uxOpenCoverage(source,period,loaded){
+  reg=source;registerSearch='';registerPeriod=loaded?period:'';registerGroup='';registerExtra='';registerDetail=null;registerPage=0;
+  periodView.register.year='2025';periodView.register.months=[];
+  go(loaded?'Registers':'Data Upload');
+}
+function uxGuide(){
+  const data=uxCoverage(p()),count=data.reduce((a,r)=>a+uxCore.filter(k=>r[k]>0).length,0);
+  const steps=[
+    ['GSTIN Master','Registration profile','Confirm the active GSTIN, financial year and return frequency.',db.active?'Selected':'Not selected'],
+    ['Data Upload','Books and filed returns','Load sales, purchases, actual ITC claims, GSTR-1, 2B and 3B. Use the coverage calendar below.',count+' / '+(12*uxCore.length)+' source-months populated'],
+    ['Three-way ITC','Invoice-level comparison','Check books, 2B and claims together. Missing sources and ambiguous documents stay open.','Review required'],
+    ['Variance resolution','Resolve discrepancies','Save invoice-specific evidence, verify the correct treatment and approve only supported draft changes.',vrLedger().length+' saved reviews'],
+    ['Compliance review','Compliance checks','Review eligibility, timing, reversals, RCM and audit findings.','Review required'],
+    ['GSTR-9','Annual return draft','Review every applicable table against filed records and source evidence.',p().preparedAt?'Draft prepared':'Not prepared'],
+    ['GSTR-9C','Reconciliation statement','Verify audited GSTIN allocations and reasons; determine applicability before filing.',(p().rows['Trial balance']||[]).length?'Audited input records present':'Audited inputs not loaded'],
+    ['Export centre','Final review and export','Download workings, draft forms and a backup. Independently review before portal entry.','Manual final review']];
+  return sheetPanel('Guided annual return preparation',steps.map(([target,title,desc,state],i)=>
+    '<div class="ux-step"><span class="ux-step-number">'+(i+1)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(desc)+'</p><small>'+esc(state)+'</small></div><button data-target="'+esc(target)+'" onclick="go(this.dataset.target)">Open</button></div>').join(''),
+    'This is a preparation checklist, not a statutory readiness certificate.')+uxCoveragePanel();
+}
+function uxDocumentKey(r){
+  if(!r.gstin||!r.invoice||!r.date)return null;
+  return JSON.stringify([String(r.gstin).trim().toUpperCase(),String(r.kind||'INV').trim().toUpperCase(),String(r.invoice).trim().toUpperCase(),String(r.date)]);
+}
+function uxNearKey(r){
+  if(!r.gstin||!r.invoice)return null;
+  const doc=String(r.invoice).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return doc?JSON.stringify([String(r.gstin).trim().toUpperCase(),String(r.kind||'INV').trim().toUpperCase(),doc]):null;
+}
+function uxTax(r,field='tax'){
+  if(!r)return null;
+  return field==='tax'?rnd(heads.reduce((sum,k)=>sum+n(r[k]),0)):rnd(n(r[field]));
+}
+function uxCompare3(project,periods=months){
+  const sources=['Purchase','GSTR2B','ITC claims'],allowed=new Set(periods),map=new Map(),near=new Map();
+  for(const source of sources){
+    let i=0;
+    for(const r of project.rows[source]||[]){
+      i++;
+      if(r.kind==='SUMMARY'||!allowed.has(r.period))continue;
+      const strict=uxDocumentKey(r),key=strict||JSON.stringify(['Missing identity',source,i]);
+      if(!map.has(key))map.set(key,{key,strict,parts:sources.map(()=>[])});
+      map.get(key).parts[sources.indexOf(source)].push(r);
+      const nk=uxNearKey(r);
+      if(nk){if(!near.has(nk))near.set(nk,new Set());near.get(nk).add(key);}
+    }
+  }
+  return [...map.values()].map(group=>{
+    const parts=group.parts,first=parts.flat()[0],counts=parts.map(a=>a.length);
+    const present=parts.map(a=>a.length===1?a[0]:null);
+    const possible=near.get(uxNearKey(first))||new Set();
+    let status='Matched';
+    if(!group.strict)status='Missing identity';
+    else if(counts.some(x=>x>1))status='Duplicate / ambiguous';
+    else if(counts.some(x=>x===0))status=possible.size>1?'Possible near match · review':counts[0]===0?'Missing books':counts[1]===0?'Missing 2B':'Missing claim record';
+    else if(amountColumns.some(k=>Math.max(...present.map(r=>n(r[k])))-Math.min(...present.map(r=>n(r[k])))>1))status='Value difference';
+    else if(new Set(present.map(r=>r.period).filter(Boolean)).size>1)status='Period difference';
+    const hints={'Missing identity':'Complete the GSTIN, document number and date.','Duplicate / ambiguous':'Verify repeated imports, split records and amendments; no amounts inferred.',
+      'Possible near match · review':'Check document formatting and dates before accepting a match; candidates are not merged.',
+      'Missing books':'Find the underlying invoice and booking evidence.','Missing 2B':'Verify supplier reporting, relevant 2B coverage and ITC eligibility.',
+      'Missing claim record':'Check actual claim history and completeness of the claims register; not evidence of unclaimed credit.',
+      'Value difference':'Review taxable value and tax heads, amendments, actual claim and eligibility.','Period difference':'Check booking, supplier reporting and claim months.'};
+    const values={};
+    for(const field of ['tax',...amountColumns]){
+      const [book,portal,claim]=present.map(r=>uxTax(r,field));
+      Object.assign(values,{['b_'+field]:book,['p_'+field]:portal,['c_'+field]:claim,
+        ['bp_'+field]:book!=null&&portal!=null?rnd(book-portal):null,
+        ['cp_'+field]:claim!=null&&portal!=null?rnd(claim-portal):null});
+    }
+    return {key:group.key,invoice:first.invoice,gstin:first.gstin,date:first.date,kind:first.kind,identity:vrIdentity(first),
+      status,action:hints[status]||'Values agree within tolerance; eligibility still requires verification.',
+      counts,periods:present.map(r=>r?.period||'—').join(' / '),...values};
+  });
+}
+function uxSetThree(key,value){if(key==='query')uxQuery=value;else if(key==='filter')uxFilter=value;else if(key==='amount')uxAmount=value;uxPage=0;render();}
+function uxThreeRows(){return uxCompare3(p());}
+function uxThree(){
+  const all=uxThreeRows(),q=uxQuery.trim().toLowerCase(),f=uxAmount,matching=all.filter(r=>(uxFilter==='All'||(uxFilter==='Exceptions'?r.status!=='Matched':r.status===uxFilter))&&(!q||[r.gstin,r.invoice,r.date,r.status].join(' ').toLowerCase().includes(q)));
+  const num=Math.max(1,Math.ceil(matching.length/50));uxPage=Math.min(uxPage,num-1);
+  const statuses=['All','Exceptions',...new Set(all.map(r=>r.status))];
+  const options='<div class="toolbar"><label>Amount<select onchange="uxSetThree(\'amount\',this.value)">'+['tax',...amountColumns].map(k=>'<option value="'+k+'" '+(k===f?'selected':'')+'>'+esc(k==='tax'?'Total GST':fieldLabels[k])+'</option>').join('')+'</select></label>'+
+    '<label>Status<select onchange="uxSetThree(\'filter\',this.value)">'+statuses.map(k=>'<option '+(k===uxFilter?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select></label>'+
+    '<form class="toolbar" onsubmit="event.preventDefault();uxSetThree(\'query\',this.elements.query.value)"><input name="query" value="'+esc(uxQuery)+'" placeholder="Invoice or supplier GSTIN"><button>Search</button></form><button onclick="uxExportThree()">Download Excel</button></div>';
+  return sheetPanel('Purchase register vs GSTR-2B vs ITC claims',options+metrics([['Document groups',all.length],['Matched',all.filter(r=>r.status==='Matched').length],['Exceptions',all.filter(r=>r.status!=='Matched').length],['Displayed',matching.length]])+
+    workspaceTable(matching.slice(uxPage*50,(uxPage+1)*50),[column('invoice','Document'),column('gstin','Supplier GSTIN'),column('date','Date'),column('periods','Books / 2B / claim month'),
+      column('b_'+f,'Books',true),column('p_'+f,'GSTR-2B',true),column('c_'+f,'Actual claims',true),column('bp_'+f,'Books − 2B',true),column('cp_'+f,'Claims − 2B',true),column('status','Exception'),column('action','Suggested check')],
+      'No document groups for this filter.',r=>'<button data-id="'+esc(r.identity)+'" onclick="vrOpen(1,this.dataset.id)">Books / 2B</button> <button data-id="'+esc(r.identity)+'" onclick="vrOpen(3,this.dataset.id)">Claims / 2B</button> <button data-id="'+esc(r.identity)+'" onclick="vrOpen(5,this.dataset.id)">Books / claims</button>')+
+    '<div class="toolbar"><button '+(uxPage?'':'disabled ')+'onclick="uxPage--;render()">Previous</button><span>Page '+(uxPage+1)+' of '+num+'</span><button '+(uxPage+1<num?'':'disabled ')+'onclick="uxPage++;render()">Next</button></div>',
+    'Exact document identity across the selected GSTIN and current FY periods. Possible near matches are flagged, not merged. Blank means missing or ambiguous. No difference is automatically treated as tax liability or unclaimed ITC.');
+}
+function uxThreeExportRows(project=p()){
+  return uxCompare3(project).map(({key,identity,counts,...row})=>({...row,'Books records':counts[0],'2B records':counts[1],'Claim records':counts[2]}));
+}
+function uxWorkbook(name,sheet,data){
+  if(!window.XLSX)return alert('Excel library unavailable');
+  const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(data.length?data:[{Status:'No records'}]),sheet);XLSX.writeFile(w,name);
+}
+function uxExportThree(){uxWorkbook('GST-Three-Way-ITC.xlsx','Three-way ITC',uxThreeExportRows());}
+function uxPartyRows(control){
+  const groups=new Map();
+  for(const r of reconcileControl(control)){
+    const key=r.gstin||'Unidentified',a=groups.get(key)||{gstin:key,records:0,matched:0,exceptions:0,missing:0,ambiguous:0,books:0,portal:0,difference:0,comparable:0,hasBooks:false,hasPortal:false};
+    a.records++;if(r.status==='Matched')a.matched++;else a.exceptions++;
+    if(/Only|Unallocated|Missing/.test(r.status))a.missing++;
+    if(/Duplicate|Formatting/.test(r.status))a.ambiguous++;
+    if(r.books!=null){a.books+=r.books;a.hasBooks=true;}if(r.portal!=null){a.portal+=r.portal;a.hasPortal=true;}
+    if(r.difference!=null){a.difference+=r.difference;a.comparable++;}
+    groups.set(key,a);
+  }
+  return [...groups.values()].map(a=>({...a,books:a.hasBooks?rnd(a.books):null,portal:a.hasPortal?rnd(a.portal):null,difference:a.comparable?rnd(a.difference):null})).sort((a,b)=>b.exceptions-a.exceptions||a.gstin.localeCompare(b.gstin));
+}
+function uxPartyChange(key,value){if(key==='type')uxParty=value;else uxPartyQuery=value;uxPartyPage=0;render();}
+function uxPartyOpen(control,gstin){vrControl=control;vrQuery=gstin==='Unidentified'?'':gstin;vrSelection='';vrFilter='All';vrPage=0;vrGST=db.active;go(resolutionPage);}
+function uxParties(){
+  const control=uxParty==='Sales'?0:1,all=uxPartyRows(control),q=uxPartyQuery.trim().toLowerCase(),filtered=all.filter(r=>!q||r.gstin.toLowerCase().includes(q)),num=Math.max(1,Math.ceil(filtered.length/50));uxPartyPage=Math.min(uxPartyPage,num-1);
+  return sheetPanel('Supplier and customer exception analysis','<div class="toolbar"><label>Comparison<select onchange="uxPartyChange(\'type\',this.value)"><option '+(uxParty==='Purchase'?'selected':'')+'>Purchase</option><option '+(uxParty==='Sales'?'selected':'')+'>Sales</option></select></label>'+
+    '<form class="toolbar" onsubmit="event.preventDefault();uxPartyChange(\'query\',this.elements.query.value)"><input name="query" value="'+esc(uxPartyQuery)+'" placeholder="Counterparty GSTIN"><button>Search</button></form><button onclick="uxExportParty()">Download Excel</button></div>'+
+    metrics([['Counterparties',all.length],['Exception rows',all.reduce((a,r)=>a+r.exceptions,0)]])+
+    workspaceTable(filtered.slice(uxPartyPage*50,(uxPartyPage+1)*50),[column('gstin','Counterparty GSTIN'),column('records','Result rows',true),column('matched','Matched',true),column('exceptions','Exceptions',true),column('missing','Missing',true),column('ambiguous','Ambiguous',true),column('books','Books GST',true),column('portal','Return GST',true),column('difference','Comparable GST difference',true)],'No matching counterparties.',r=>'<button data-gstin="'+esc(r.gstin)+'" onclick="uxPartyOpen('+control+',this.dataset.gstin)">Review party</button>')+
+    '<div class="toolbar"><button '+(uxPartyPage?'':'disabled ')+'onclick="uxPartyPage--;render()">Previous</button><span>Page '+(uxPartyPage+1)+' of '+num+'</span><button '+(uxPartyPage+1<num?'':'disabled ')+'onclick="uxPartyPage++;render()">Next</button></div>',
+    'Ranked by exception rows, not assessed liability. Ambiguous and duplicate rows may inflate source totals; comparable differences exclude unmatched rows.');
+}
+function uxExportParty(){uxWorkbook('GST-'+uxParty+'-Party-Analysis.xlsx','Party analysis',uxPartyRows(uxParty==='Sales'?0:1));}
+function uxSourceModel(){
+  const model=exportFormSources(p());
+  const config=uxSourceForm==='9'?[model.annual,model.annualTrace]:uxSourceForm==='9C'?[model.statement,model.statementTrace]:[model.rates,model.rateTrace];
+  const options=[];
+  for(const r of config[0])for(const k of (uxSourceForm==='9C'?['value']:amountColumns))if(Object.hasOwn(r,k))options.push({key:r.id+'|'+k,id:r.id,label:r.label||r.id,field:k,value:r[k],basis:r.basis||''});
+  return {options,trace:config[1]};
+}
+function uxSourceChange(key,value){if(key==='form'){uxSourceForm=value;uxSourceKey='';}else uxSourceKey=value;uxSourcePage=0;render();}
+function uxSourceOpen(form,key){uxSourceForm=form;uxSourceKey=key;uxSourcePage=0;uxGST=db.active;go('Source explorer');}
+function uxSourcePanel(){
+  const model=uxSourceModel(),target=model.options.find(o=>o.key===uxSourceKey)||model.options[0];
+  if(target)uxSourceKey=target.key;
+  const t=target?model.trace.get(target.key):null,records=t?.records||[],num=Math.max(1,Math.ceil(records.length/50));uxSourcePage=Math.min(uxSourcePage,num-1);
+  const controls='<div class="toolbar"><label>Form<select onchange="uxSourceChange(\'form\',this.value)">'+[['9','GSTR-9'],['9C','GSTR-9C'],['rate','GSTR-9C rate-wise']].map(([v,l])=>'<option value="'+v+'" '+(uxSourceForm===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<label>Row and amount<select onchange="uxSourceChange(\'key\',this.value)">'+model.options.map(o=>'<option value="'+esc(o.key)+'" '+(o.key===uxSourceKey?'selected':'')+'>'+esc(o.id+' · '+o.label+' · '+(fieldLabels[o.field]||o.field))+'</option>').join('')+'</select></label></div>';
+  if(!target)return sheetPanel('Source explorer',controls,'No supported draft cells.');
+  const related=vrWorkingRows().filter(r=>r['Draft cell']=== (uxSourceForm==='9'?'9:'+target.id+':'+target.field:uxSourceForm==='9C'?target.id:'C:'+target.id+':'+target.field)||
+    (uxSourceForm==='9'&&String(r['Draft cell']).startsWith('9:'+target.id+':')&&String(r['Draft cell']).endsWith(':'+target.field)));
+  const details=t?'<p><strong>'+esc(t.kind)+'</strong> · '+esc(t.note||'')+'</p>'+
+    (t.manualKey?'<p>Reviewed input key: '+esc(t.manualKey)+'</p>':'')+(t.portalKey?'<p>Portal source: '+esc(t.portalKey)+'</p>':'')+
+    (t.deps?.length?workspaceTable(t.deps,[column('sheet','Source schedule'),column('id','Row'),column('field','Field')],'',r=>{
+      const form=r.sheet==='GSTR9 working'?'9':r.sheet==='GSTR9C working'?'9C':r.sheet==='GSTR9C rates'?'rate':'';
+      return form?'<button data-form="'+form+'" data-key="'+esc(r.id+'|'+r.field)+'" onclick="uxSourceOpen(this.dataset.form,this.dataset.key)">Trace</button>':'See linked working Excel';
+    }):''):'<p>No specific trace descriptor for this cell. Check the source schedules and reviewed inputs.</p>';
+  return sheetPanel('Trace a draft amount',controls+metrics([['Draft amount',money(target.value)],['Direct source records',records.length]])+
+    '<p>'+esc(target.basis)+'</p>'+details+
+    workspaceTable(records.slice(uxSourcePage*50,(uxSourcePage+1)*50),[column('invoice','Document'),column('gstin','GSTIN'),column('date','Date'),column('period','Period'),column('category','Category'),column('source','Source file'),...amountColumns.map(k=>column(k,fieldLabels[k],true))],'No direct invoice list for this cell; see linked calculations or reviewed input.')+
+    (records.length>50?'<div class="toolbar"><button '+(uxSourcePage?'':'disabled ')+'onclick="uxSourcePage--;render()">Previous</button><span>Page '+(uxSourcePage+1)+' of '+num+'</span><button '+(uxSourcePage+1<num?'':'disabled ')+'onclick="uxSourcePage++;render()">Next</button></div>':'')+
+    (related.length?sheetPanel('Invoice resolution history',workspaceTable(related,[column('Invoice','Invoice'),column('Treatment','Treatment'),column('Status','Status'),column('Signed adjustment','Adjustment',true),column('Evidence','Evidence')])):''),
+    'Uses the same source trace model as the working Excel. Calculated rows link to dependencies instead of inventing invoice-level attribution.');
+}
+function uxSearchResults(query){
+  const q=query.trim().toLowerCase();if(q.length<2)return [];
+  const matches=[];
+  for(const source of types)for(const r of rows(source))if([r.invoice,r.gstin,r.reference,r.accountCode,r.accountName,r.hsn,r.category,r.ledger].some(v=>String(v??'').toLowerCase().includes(q))){
+    matches.push({source,invoice:r.invoice||r.reference||r.accountCode||'',gstin:r.gstin,date:r.date,period:r.period,category:r.category});
+  }
+  return matches;
+}
+function uxSearchOpen(source,query){
+  reg=source;registerPeriod='';registerGroup='';registerExtra='';registerSearch=query;registerDetail=null;registerPage=0;
+  periodView.register.year='2025';periodView.register.months=[];go('Registers');
+}
+function uxGlobalSearch(){
+  const results=uxSearchResults(uxSearch),num=Math.max(1,Math.ceil(results.length/30));uxSearchPage=Math.min(uxSearchPage,num-1);
+  return sheetPanel('Search across your registers','<form class="toolbar" onsubmit="event.preventDefault();uxSearch=this.elements.query.value;uxSearchPage=0;render()"><input name="query" minlength="2" value="'+esc(uxSearch)+'" placeholder="Invoice, GSTIN, ledger, HSN"><button>Search</button></form>'+
+    (uxSearch.trim().length>=2?'<p>'+results.length+' matching records across registers.</p>'+workspaceTable(results.slice(uxSearchPage*30,(uxSearchPage+1)*30),[column('source','Register'),column('invoice','Document / account'),column('gstin','GSTIN'),column('period','Period'),column('category','Category')],'No matching records.',r=>'<button data-source="'+esc(r.source)+'" data-query="'+esc(uxSearch)+'" onclick="uxSearchOpen(this.dataset.source,this.dataset.query)">Open register</button>')+
+      (num>1?'<div class="toolbar"><button '+(uxSearchPage?'':'disabled ')+'onclick="uxSearchPage--;render()">Previous</button><span>Page '+(uxSearchPage+1)+' of '+num+'</span><button '+(uxSearchPage+1<num?'':'disabled ')+'onclick="uxSearchPage++;render()">Next</button></div>':''):''),
+    'Search is local to the active GSTIN. No invoice information is sent to analytics.');
+}
+function uxPreview(event){
+  event.preventDefault();
+  try{
+    const form=$('vr-review-form'),data=new FormData(form),requests=vrReadRequests(form);
+    const changes=vrPrepareChanges([...vrTargetList('9'),...vrTargetList('9C')],requests,data.get('nilConfirmed')==='on');
+    $('ux-preview').innerHTML=workspaceTable(changes,[column('key','Draft cell'),column('before','Before',true),column('delta','Signed change',true),column('after','After',true)],'No nonzero adjustment entered.')+
+      '<p>Preview only. No data saved. Approval will recheck eligibility confirmation, duplicate resolutions and baseline changes. Linked totals recalculate after approval.</p>';
+  }catch(e){$('ux-preview').textContent=e.message;}
+}
+function uxQuickDashboard(){
+  const data=uxCoverage(p()),loaded=data.reduce((a,r)=>a+uxCore.filter(k=>r[k]>0).length,0),total=data.length*uxCore.length,percent=total?Math.round(loaded/total*100):0,ledger=vrLedger();
+  return sheetPanel('Preparation overview',metrics([['Source-month coverage',loaded+' / '+total],['Saved invoice reviews',ledger.length],['Applied draft resolutions',ledger.filter(r=>r.status==='Applied').length]])+
+    '<progress aria-label="Core source month presence" value="'+loaded+'" max="'+total+'"></progress><p>'+percent+'% source-month presence · not filing readiness</p>'+
+    '<div class="toolbar">'+uxPages.map(name=>'<button data-target="'+esc(name)+'" onclick="go(this.dataset.target)">'+esc(name)+'</button>').join('')+'<button onclick="go(\'Variance resolution\')">Resolve invoices</button></div>')+uxGlobalSearch();
+}
+const uxRenderBefore=render;
+render=function(){
+  uxReset();
+  if(uxPages.includes(page)){
+    renderWorkspaceNavigation();renderRegistrationSelectors();
+    $('view').innerHTML='<h2>'+esc(page)+'</h2>'+(!p()?sheetPanel(page,'Select a GSTIN to continue.'):
+      page==='Preparation guide'?uxGuide():page==='Three-way ITC'?uxThree():page==='Party analysis'?uxParties():uxSourcePanel());return;
+  }
+  uxRenderBefore();
+  if(!p())return;
+  if(page==='Dashboard')$('view').insertAdjacentHTML('afterbegin',uxQuickDashboard());
+  if(page==='GSTR-9'||page==='GSTR-9C')$('view').insertAdjacentHTML('afterbegin','<div class="toolbar"><button data-form="'+(page==='GSTR-9'?'9':'9C')+'" onclick="uxSourceOpen(this.dataset.form,\'\')">Explore source of draft amounts</button></div>');
+  if(page===resolutionPage&&$('vr-review-form'))$('vr-review-form').insertAdjacentHTML('beforeend','<div class="toolbar"><button type="button" onclick="uxPreview(event)">Preview draft impact</button></div><div id="ux-preview" aria-live="polite"></div>');
+  if(page==='Data Upload'){
+    const zone=$('view').querySelector('.upload-box');
+    if(zone){zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('ux-drag');});zone.addEventListener('dragleave',()=>zone.classList.remove('ux-drag'));
+      zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('ux-drag');if(!workflowBusy&&!importInProgress&&e.dataTransfer.files.length)upload(e.dataTransfer.files);});
+      zone.insertAdjacentHTML('beforeend','<span class="muted"> or drag files here for the selected register</span>');}
+  }
+};
+studioStyles.textContent+='.ux-step{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #e1e8f0}.ux-step p{margin:4px 0}.ux-step small{color:#53667d}.ux-step-number{display:grid;place-items:center;background:#e4efff;color:#174d91;border-radius:50%;height:32px;font-weight:bold}.ux-coverage{font-size:12px;white-space:nowrap}.ux-loaded{background:#e5f3e9;color:#186137;border-color:#a5d2b6}.ux-missing{background:#fff7e5;color:#7c4b06;border-color:#e6c481}.ux-drag{outline:3px dashed #2169cf}progress{width:100%;height:12px;accent-color:#1758a5}@media(max-width:480px){.ux-step{grid-template-columns:30px minmax(0,1fr)}.ux-step>button{grid-column:2;justify-self:start}}';
 
 startStudio();
 </script>
