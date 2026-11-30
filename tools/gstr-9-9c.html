@@ -1286,7 +1286,7 @@ async function exportWorkingWorkbook(traceOnly=false) {
     ['GSTR9C table 16',annualCLiabilities().itc],['GSTR9C part V',annualCLiabilities().partV],
     ['GSTR3B payments',filedPaymentExport()],
     ['GSTR9C working',model.statement],['Source coverage',sourceSummary()],
-    ['Findings and actions',analyseProject()],
+    ['Findings and actions',analyseProject()],['Invoice resolutions',vrWorkingRows(p())],
     ['Control index',reconciliationSpecs.map(([control,,,grouping],i)=>({sheet:'Control '+String(i+1).padStart(2,'0'),control,grouping}))],
     ['Compliance',checks()],['Audit',p().audit], ...types.map(name=>[name,rows(name)]),
     ...(traceOnly?[]:reconciliationSpecs.map(([, , ,mode],index)=>['Control '+String(index+1).padStart(2,'0'),reconcileControl(index)]))
@@ -1712,7 +1712,7 @@ function reconciliationPanel() {
     'Matches use GSTIN, document type, number and date. The amount tolerance is ₹1 per field. Different filing or claim months are flagged separately.':
     'Compare source totals by '+(scope==='month'?'filing month':scope==='rate'?'GST rate':scope==='annual'?'financial year or selected months':'HSN code')+'. Missing source amounts appear as a dash.')+
     sheetPanel(scope==='invoice'?'Document matching':scope==='month'?'April 2025 to March 2026':'Annual grouped comparison',
-      workspaceTable(visible,columns,'Import comparable source records to run this control.')+
+      workspaceTable(visible,columns,'Import comparable source records to run this control.',scope==='invoice'?row=>'<button data-identity="'+esc(vrIdentity(row))+'" onclick="vrOpen('+selectedControl+',this.dataset.identity)">Review invoice</button>':null)+
       (count>1?'<div class="toolbar pager"><button onclick="controlPage--;render()" '+(controlPage===0?'disabled':'')+'>Previous</button>'+
         '<span>Page '+(controlPage+1)+' of '+count+'</span><button onclick="controlPage++;render()" '+
         (controlPage===count-1?'disabled':'')+'>Next</button></div>':''))+
@@ -4366,6 +4366,272 @@ render=function() {
   } else renderBeforeAdvances();
 };
 
+
+
+/* Invoice resolution centre: explicit reviewed draft adjustments, never auto-assessed tax. */
+const resolutionPage='Variance resolution';
+pages.splice(pages.indexOf('Invoice reconciliation')+1,0,resolutionPage);
+let vrControl=0,vrQuery='',vrFilter='Open',vrPage=0,vrSelection='',vrGST='';
+function vrLedger(project=p()) {
+  if (!project) return [];
+  if (!Array.isArray(project.invoiceResolutions)) project.invoiceResolutions=[];
+  return project.invoiceResolutions;
+}
+function vrIdentity(row,loose=false) {
+  return JSON.stringify([String(row.gstin||'').trim().toUpperCase(),String(row.kind||'INV').toUpperCase(),
+    String(row.invoice||'').trim().toUpperCase().replace(loose?/[^A-Z0-9]/g:/$^/g,''),String(row.date||'')]);
+}
+function vrFingerprint(row) {
+  return JSON.stringify([row.status,row.booksPeriod||'',row.comparisonPeriod||'',
+    ...amountColumns.flatMap(k=>[row['left_'+k]??null,row['right_'+k]??null])]);
+}
+function vrKey(control,row) {return JSON.stringify([control,vrIdentity(row)]);}
+function vrFind(control,row,project=p()) {return vrLedger(project).find(x=>x.key===vrKey(control,row));}
+function vrState(row,record) {
+  if (!record) return row.status==='Matched'?'Matched':'Open';
+  if (record.fingerprint!==vrFingerprint(row)) return 'Source changed';
+  return record.status;
+}
+function vrSuggestions(control,row) {
+  const s=row.status, outward=[0,6].includes(control);
+  const base=row.action||'Verify original documents and tax records.';
+  let choices=[];
+  if (['Duplicate / ambiguous','Missing key','Formatting review'].includes(s)) {
+    choices=[['identity','Correct document identity or duplicate import; rerun matching','No monetary adjustment until identity is verified.']];
+  } else if (outward) {
+    choices=[
+      ['books','Correct books / classification','GSTR-9 Tables 4 or 5, GSTR-9C Tables 5–9; only revise drafts if supported by the corrected books and filed data.'],
+      ['outward','Omitted or under-reported outward supply','Review taxability, time of supply and filed returns. Check GSTR-9 Table 4 / 5 and, only for actual subsequent-year reporting, Tables 10 / 11. Review GSTR-9C Tables 9–11 and additional payment through DRC-03 if applicable.'],
+      ['amend','Verified credit/debit note or amendment','Verify original invoice, valid amendment, period and tax heads. Review GSTR-9 Tables 4 / 5 or 10 / 11 as appropriate; GSTR-9C turnover and liability reconciliation.']
+    ];
+  } else {
+    choices=[
+      ['supplier','Supplier reporting correction / follow-up','Review supplier filing, IMS / GSTR-2B, Section 16 eligibility and time limits. No automatic fresh claim through GSTR-9.'],
+      ['claim','Verify ITC claimed / not claimed','Compare actual GSTR-3B claims and reversals. Review GSTR-9 Tables 6, 7, 8, 12 / 13 as applicable; GSTR-9C Tables 12–16.'],
+      ['reversal','Verified ineligible / excess ITC or reversal','Check Sections 16 / 17 and applicable Rules 37, 37A, 42 or 43. Determine actual reversal, payment and any interest separately; never assume all variance is ineligible.'],
+      ['booking','Earlier / later FY booking and claim','Verify actual booking and first claim dates. Review GSTR-9C 12B / 12C and relevant GSTR-9 cross-year disclosures; an invoice date alone is insufficient.']
+    ];
+    if (control===8) choices.unshift(['rcm','Review reverse charge','Confirm RCM applicability, cash payment and ITC eligibility; review GSTR-9 4G / 6C / 6D and GSTR-9C liability reconciliation.']);
+    if (control===9) choices.unshift(['isd','Review ISD distribution','Verify ISD invoice and actual distributed credit; review GSTR-9 6G and GSTR-9C ITC reconciliation.']);
+  }
+  if (s==='Period difference') choices.unshift(['timing','Verified timing difference','Check both reporting periods, FY boundaries and statutory cut-offs. No adjustment if both draft totals are already correct.']);
+  return {base,choices:[...choices,['noimpact','Verified difference; no draft adjustment','Record the explanation and supporting documents; no change to annual return figures.'],['other','Other evidence-backed treatment','Document the legal and factual basis and independently verify the selected annual return cells.']]};
+}
+function vrTargetList(form,project=p()) {
+  const result=[];
+  const push=(id,label,field,value,key)=>result.push({id,label,field,value:value??null,key});
+  if (form==='9') {
+    for (const row of annual9Matrix(project)) {
+      if (!/^(4[A-GI-L]|4G1|5[A-FH-K]|5C1|6[A-HK-M]|7[A-H][12]?|8C|8H1|10|11|12|13)$/.test(row.id) ||
+          annual9Rules[row.id] || ['6A','8A'].includes(row.id)) continue;
+      if (splitTypes[row.id]) {
+        for (const type of splitTypes[row.id]) for (const field of heads) {
+          if (!table6HeadApplies(row.id,field)||project.manual['9:'+row.id+':'+field]!=null) continue;
+          const value=table6Split(project,row.id,field).find(x=>x.type===type)?.value;
+          push(row.id+' '+type,row.label+' · '+type,field,value,'9:'+row.id+':'+type+':'+field);
+        }
+        continue;
+      }
+      for (const field of amountColumns) if (Object.hasOwn(row,field)&&(!/^6/.test(row.id)||table6HeadApplies(row.id,field)))
+        push(row.id,row.label,field,row[field],'9:'+row.id+':'+field);
+    }
+  } else {
+    for (const row of annualCMatrix(project)) {
+      if (!/^(5[A-FH-O]|7[B-D]|7D1|12[A-C]|14[A-Q])$/.test(row.id)||annualCRules[row.id]) continue;
+      push(row.id,row.label,'value',row.value,row.id);
+    }
+    for (const row of annualCRateMatrix(project)) {
+      if (['9P','9Q','9R'].includes(row.id)) continue;
+      for (const field of amountColumns) if(Object.hasOwn(row,field)) push(row.id,row.label,field,row[field],'C:'+row.id+':'+field);
+    }
+    const liabilities=annualCLiabilities(project);
+    for (const row of [...liabilities.tax,...liabilities.itc,...liabilities.partV]) {
+      for (const field of [...amountColumns,'value']) if(Object.hasOwn(row,field)) push(row.id,row.label,field,row[field],'C:'+row.id+':'+field);
+    }
+  }
+  return result;
+}
+function vrPrepareChanges(targets,requests,nilConfirmed) {
+  const changes=[],seen=new Set();
+  for (const request of requests) {
+    if (request.amount===''||request.amount==null) continue;
+    const target=targets.find(t=>t.key===request.key);
+    if(!target||seen.has(request.key)) throw Error('Invalid or repeated draft cell.');
+    seen.add(request.key);
+    const delta=Number(request.amount);
+    if(!Number.isFinite(delta)||Math.abs(delta)>1e13||Math.abs(delta*100-Math.round(delta*100))>.01) throw Error('Enter a valid signed adjustment to two decimals.');
+    if(delta===0) continue;
+    if(target.value==null&&!nilConfirmed) throw Error('Confirm the missing baseline is truly nil, or complete the form input first.');
+    const before=target.value??0, after=rnd(before+delta);
+    if(!Number.isFinite(after)||Math.abs(after)>1e13) throw Error('Resulting draft amount is outside the supported range.');
+    changes.push({...target,before,delta:rnd(delta),after});
+  }
+  return changes;
+}
+function vrConflict(ledger,key,identity) {
+  return ledger.some(x=>x.key!==key&&x.identity===identity&&x.status==='Applied'&&x.changes?.length);
+}
+function vrTargetOptions(form) {
+  const list=vrTargetList(form), groups=new Map();
+  for(const t of list) if(!groups.has(t.id)) groups.set(t.id,t.label);
+  return '<option value="">No amount adjustment</option>'+[...groups].map(([id,label])=>'<option value="'+esc(id)+'">'+esc(id+' · '+label)+'</option>').join('');
+}
+function vrImpactFields(form) {
+  const row=$('vr-target-'+form).value;
+  const list=vrTargetList(form).filter(t=>t.id===row);
+  $('vr-fields-'+form).innerHTML=list.map(t=>'<label class="vr-amount">'+esc(fieldLabels[t.field]||t.field.toUpperCase())+
+    ' · current '+esc(money(t.value))+'<input type="number" step="0.01" placeholder="Signed adjustment" data-vr-cell="'+esc(t.key)+'" data-vr-baseline="'+esc(t.value??'')+'" aria-label="'+esc(t.id+' '+t.field+' adjustment')+'"></label>').join('');
+}
+function vrOpen(control,identity) {
+  if(vrGST!==db.active){vrGST=db.active;vrQuery='';vrFilter='Open';vrPage=0;}
+  vrControl=control;vrSelection=identity;vrFilter='All';vrQuery='';vrPage=0;
+  go(resolutionPage);
+}
+function vrSelectControl(value){vrControl=Number(value);vrPage=0;vrSelection='';render();}
+function vrSetQuery(value){vrQuery=value;vrPage=0;vrSelection='';render();}
+function vrChangeFilter(value){vrFilter=value;vrPage=0;vrSelection='';render();}
+function vrCurrentRows(){return reconcileControl(vrControl).filter(r=>r.status!=='Matched'||vrFind(vrControl,r));}
+function vrCurrent(){return vrCurrentRows().find(r=>vrIdentity(r)===vrSelection);}
+function vrSelectRow(identity){vrSelection=identity;render();}
+function vrAmounts(row) {
+  return amountColumns.map(field=>({head:fieldLabels[field]||field,first:row['left_'+field],second:row['right_'+field],difference:row['delta_'+field]}));
+}
+function vrReadRequests(form) {
+  return [...form.querySelectorAll('[data-vr-cell]')].filter(el=>el.value!=='').map(el=>({key:el.dataset.vrCell,amount:el.value,baseline:el.dataset.vrBaseline}));
+}
+function vrSave(event,approve=false) {
+  event.preventDefault();
+  try {
+    if(importInProgress||workflowBusy||window.studioClearing) throw Error('Finish the current workspace operation first.');
+    const row=vrCurrent(); if(!row)throw Error('Document no longer available. Refresh the reconciliation.');
+    const form=$('vr-review-form'),data=new FormData(form),key=vrKey(vrControl,row),old=vrFind(vrControl,row);
+    if(old?.status==='Applied')throw Error('Undo applied changes before editing this resolution.');
+    if(form.dataset.fingerprint!==vrFingerprint(row))throw Error('Source changed; reopen this document.');
+    const treatment=String(data.get('treatment')||''),notes=String(data.get('notes')||'').trim(),evidence=String(data.get('evidence')||'').trim();
+    const suggestion=vrSuggestions(vrControl,row).choices.find(c=>c[0]===treatment);
+    if(!suggestion||!notes||!evidence)throw Error('Select a treatment and record the reason and evidence reference.');
+    const ledger=vrLedger(), identity=vrIdentity(row,true);
+    const requests=vrReadRequests(form), reasonTarget=String(data.get('reasonTarget')||'');
+    if(!approve&&(requests.length||reasonTarget))throw Error('Use Approve and apply to save draft adjustments; clear adjustments to save a review only.');
+    const targets=[...vrTargetList('9'),...vrTargetList('9C')];
+    for(const req of requests){
+      const t=targets.find(x=>x.key===req.key);
+      if(!t||String(t.value??'')!==req.baseline)throw Error('Draft baseline changed; reopen the document.');
+    }
+    const changes=vrPrepareChanges(targets,requests,data.get('nilConfirmed')==='on');
+    if(changes.length&&['Duplicate / ambiguous','Missing key','Formatting review'].includes(row.status))throw Error('Resolve document identity in the source registers before applying amounts.');
+    if(changes.length&&['identity','noimpact','supplier'].includes(treatment))throw Error('This treatment does not establish a monetary draft adjustment. Choose a verified applicable treatment.');
+    if(changes.length&&vrConflict(ledger,key,identity))throw Error('This invoice already has an applied monetary resolution in another control. Review it to avoid double counting.');
+    if(approve&&!changes.length&&!reasonTarget)throw Error('No adjustment selected. Use Save reviewed (no draft change).');
+    if(approve&&data.get('approved')!=='on')throw Error('Confirm the treatment, amount, statutory table, sign and absence of double counting.');
+    if(reasonTarget&&!['6','8','10','13','15'].includes(reasonTarget))throw Error('Invalid GSTR-9C explanation row.');
+    const manual=p().manual, writes=changes.map(c=>({...c,previous:manual[c.key]??null,had:Object.hasOwn(manual,c.key)}));
+    if(reasonTarget){
+      const k='reason:'+reasonTarget,previous=manual[k]??null;
+      writes.push({key:k,id:reasonTarget,field:'reason',label:'GSTR-9C explanation',previous,had:Object.hasOwn(manual,k),
+        after:[previous,'Invoice '+row.invoice+' ('+row.gstin+'): '+notes+' · Evidence: '+evidence].filter(Boolean).join('\n')});
+    }
+    const status=approve?'Applied':data.get('reviewed')==='on'?'Reviewed · no draft change':'Investigating';
+    const record={key,identity,control:vrControl,invoice:row.invoice,gstin:row.gstin,date:row.date,kind:row.kind,exception:row.status,
+      fingerprint:vrFingerprint(row),treatment:suggestion[1],treatmentCode:treatment,impact:suggestion[2],notes,evidence,
+      status,changes:approve?writes:[],time:new Date().toISOString(),sourceAmounts:vrAmounts(row)};
+    if(approve&&!confirm('Apply '+writes.length+' reviewed draft cell change(s)? This does not file a return, change a filed return or pay tax.'))return;
+    for(const write of record.changes)manual[write.key]=write.after;
+    if(old)ledger.splice(ledger.indexOf(old),1);ledger.push(record);
+    p().audit.push({time:record.time,action:'Invoice resolution · '+record.invoice+' · '+reconciliationSpecs[vrControl][0],
+      old:old?.status||'Open',new:status+' · '+notes+' · '+JSON.stringify(record.changes.map(c=>({key:c.key,before:c.before??c.previous,after:c.after})))});
+    save();render();
+  }catch(error){alert(error.message);}
+}
+function vrUndo(key) {
+  try{
+    if(importInProgress||workflowBusy||window.studioClearing)throw Error('Finish the current workspace operation first.');
+    const ledger=vrLedger(),record=ledger.find(x=>x.key===key);
+    if(!record||record.status!=='Applied')throw Error('Applied record not found.');
+    const manual=p().manual,keys=new Set(record.changes.map(c=>c.key));
+    if(ledger.slice(ledger.indexOf(record)+1).some(x=>x.status==='Applied'&&x.changes.some(c=>keys.has(c.key))))throw Error('Undo later adjustments to the same draft cell first.');
+    if(record.changes.some(c=>manual[c.key]!==c.after))throw Error('A draft cell was changed manually. Reconcile it before undoing; no values were overwritten.');
+    if(!confirm('Undo this resolution and restore its previous reviewed inputs?'))return;
+    for(const c of record.changes){if(c.had)manual[c.key]=c.previous;else delete manual[c.key];}
+    record.status='Investigating';record.undoneChanges=record.changes;record.changes=[];
+    p().audit.push({time:new Date().toISOString(),action:'Undo invoice resolution · '+record.invoice,old:'Applied',new:'Investigating'});
+    save();render();
+  }catch(error){alert(error.message);}
+}
+function vrReviewPanel(row) {
+  if(!row)return sheetPanel('Review invoice','<p>Select an exception to review its source values and suggested treatment.</p>');
+  const record=vrFind(vrControl,row),suggestions=vrSuggestions(vrControl,row),state=vrState(row,record);
+  const amounts=workspaceTable(vrAmounts(row),[column('head','Amount'),column('first',reconciliationSourceLabel(reconciliationSpecs[vrControl][1]),true),
+    column('second',reconciliationSourceLabel(reconciliationSpecs[vrControl][2]),true),column('difference','Difference',true)]);
+  const header='<p><strong>'+esc(row.invoice)+'</strong> · '+esc(row.gstin)+' · '+esc(row.date)+' · '+esc(row.kind)+' · '+esc(row.status)+
+    '</p><p>Source periods: '+esc(row.booksPeriod||'—')+' / '+esc(row.comparisonPeriod||'—')+'</p>'+amounts+'<p><strong>Suggested check:</strong> '+esc(suggestions.base)+'</p>';
+  if(record?.status==='Applied')return sheetPanel('Approved invoice resolution',header+
+    '<p><strong>'+esc(state)+'</strong> · '+esc(record.treatment)+' · '+esc(record.notes)+' · '+esc(record.evidence)+'</p>'+
+    workspaceTable(record.changes.map(c=>({...c,before:c.before??c.previous,amount:c.delta})),[column('key','Draft cell'),column('before','Before'),column('amount','Adjustment',true),column('after','After')])+
+    '<button data-key="'+esc(record.key)+'" onclick="vrUndo(this.dataset.key)">Undo approved adjustment</button>',
+    'Source changes require review. The approved draft input is retained until explicitly undone or corrected.');
+  return sheetPanel('Review invoice and draft impact',header+
+    (state==='Source changed'?'<div class="warn">Source amounts or status changed after review. Reconfirm this resolution.</div>':'')+
+    '<form id="vr-review-form" data-fingerprint="'+esc(vrFingerprint(row))+'" onsubmit="vrSave(event,false)">'+
+    '<label>Treatment<select name="treatment" required><option value="">Select verified treatment</option>'+
+    suggestions.choices.map(c=>'<option value="'+esc(c[0])+'" '+(record?.treatmentCode===c[0]?'selected':'')+'>'+esc(c[1])+'</option>').join('')+'</select></label>'+
+    '<details open><summary>Suggested resolutions and potential form impacts</summary>'+suggestions.choices.map(c=>'<p><strong>'+esc(c[1])+'</strong> — '+esc(c[2])+'</p>').join('')+'</details>'+
+    '<label>Invoice-wise reason<textarea name="notes" required maxlength="2000">'+esc(record?.notes||'')+'</textarea></label>'+
+    '<label>Evidence reference (file, voucher, return, payment or legal working)<input name="evidence" required maxlength="500" value="'+esc(record?.evidence||'')+'"></label>'+
+    '<div class="warn">Amounts below are signed changes to the CURRENT draft, not the raw mismatch. Blank source values are not zero. Verify that the amount is not already reflected in the imported data, draft, another resolution or a linked formula. Do not enter ITC as freshly claimed through the annual return. Filed portal data is not modified.</div>'+
+    '<div class="vr-grid">'+['9','9C'].map(form=>'<div><label>GSTR-'+form+' draft row<select id="vr-target-'+form+'" onchange="vrImpactFields(\''+form+'\')">'+vrTargetOptions(form)+'</select></label><div id="vr-fields-'+form+'" class="vr-fields"></div></div>').join('')+'</div>'+
+    '<label>Append reason to GSTR-9C<select name="reasonTarget"><option value="">No explanation-row change</option>'+
+    [['6','Turnover'],['8','Taxable turnover'],['10','Tax liability'],['13','ITC'],['15','Expense ITC']].map(([id,label])=>'<option value="'+id+'">Table '+id+' · '+label+'</option>').join('')+'</select></label>'+
+    '<label><input type="checkbox" name="nilConfirmed"> Any blank baseline being adjusted has been independently verified as nil</label>'+
+    '<label><input type="checkbox" name="reviewed"> Mark reviewed with no draft change (otherwise investigating)</label>'+
+    '<label><input type="checkbox" name="approved"> I verified legal eligibility, filing period, table classification, signed amounts, evidence and no double counting</label>'+
+    '<div class="toolbar"><button type="submit">Save review only</button><button type="button" class="primary" onclick="vrSave(event,true)">Approve and apply to drafts</button></div></form>',
+    'Self-review approval in this browser workspace; not a multi-user authorization or statutory filing.');
+}
+function vrWorkingRows(project=p()) {
+  return vrLedger(project).flatMap(r=>(r.changes?.length?r.changes:[{}]).map(c=>({
+    Control:reconciliationSpecs[r.control]?.[0]||r.control,Invoice:r.invoice,GSTIN:r.gstin,Date:r.date,Exception:r.exception,
+    Treatment:r.treatment,Status:r.status,Reason:r.notes,Evidence:r.evidence,'Potential form impact':r.impact,
+    'Draft cell':c.key||'','Before':c.before??c.previous??null,'Signed adjustment':c.delta??null,'After':c.after??null,
+    'Source values':JSON.stringify(r.sourceAmounts||[]),'Review time':r.time
+  })));
+}
+function vrDownload(){if(!window.XLSX)return alert('Excel library unavailable');const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(vrWorkingRows()),'Invoice resolutions');XLSX.writeFile(w,'GST-Invoice-Resolution-Register.xlsx');}
+function vrCentre() {
+  if(!p())return sheetPanel('Variance resolution','Select or create a GSTIN first.');
+  if(vrGST!==db.active){vrGST=db.active;vrSelection='';vrQuery='';vrPage=0;vrFilter='Open';}
+  const all=vrCurrentRows(), ledger=vrLedger(),seen=new Set();
+  const items=all.filter(r=>{const k=vrIdentity(r);if(seen.has(k))return false;seen.add(k);return true;}).map(r=>({...r,review:vrState(r,vrFind(vrControl,r)),identity:vrIdentity(r)}));
+  const q=vrQuery.trim().toLowerCase(), filtered=items.filter(r=>(vrFilter==='All'||(vrFilter==='Open'?['Open','Investigating','Source changed'].includes(r.review):r.review===vrFilter))&&
+    (!q||[r.invoice,r.gstin,r.date,r.status].join(' ').toLowerCase().includes(q)));
+  const count=Math.max(1,Math.ceil(filtered.length/50));vrPage=Math.min(vrPage,count-1);
+  const selector='<div class="toolbar"><label>Control<select onchange="vrSelectControl(this.value)">'+reconciliationSpecs.slice(0,10).map((s,i)=>'<option value="'+i+'" '+(i===vrControl?'selected':'')+'>'+esc(s[0])+'</option>').join('')+'</select></label>'+
+    '<label>Review status<select onchange="vrChangeFilter(this.value)">'+['Open','All','Investigating','Reviewed · no draft change','Applied','Source changed'].map(s=>'<option '+(s===vrFilter?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>'+
+    '<form class="toolbar" onsubmit="event.preventDefault();vrSetQuery(this.elements.query.value)"><input name="query" value="'+esc(vrQuery)+'" placeholder="Invoice, GSTIN or exception"><button>Search</button></form><button onclick="vrDownload()">Resolution Excel</button></div>';
+  return sheetPanel('Invoice-wise resolution centre',selector+metrics([['Exception identities',items.length],['Open / investigating',items.filter(r=>['Open','Investigating','Source changed'].includes(r.review)).length],
+    ['Applied in this GSTIN',ledger.filter(r=>r.status==='Applied').length],['Reviewed in this GSTIN',ledger.filter(r=>r.status==='Reviewed · no draft change').length]])+
+    workspaceTable(filtered.slice(vrPage*50,(vrPage+1)*50),[column('invoice','Invoice'),column('gstin','GSTIN'),column('date','Date'),column('status','Exception'),column('books','Source GST',true),column('portal','Comparison GST',true),column('difference','GST difference',true),column('review','Resolution')],
+      'No exceptions for this filter.',r=>'<button data-identity="'+esc(r.identity)+'" onclick="vrSelectRow(this.dataset.identity)">Review</button>')+
+    '<div class="toolbar"><button '+(vrPage?'':'disabled ')+'onclick="vrPage--;render()">Previous</button><span>Page '+(vrPage+1)+' of '+count+'</span><button '+(vrPage+1<count?'':'disabled ')+'onclick="vrPage++;render()">Next</button></div>',
+    'Full current-FY control, not the temporary period filter. Repeated ambiguous identities are grouped; correct source duplicates first.')+vrReviewPanel(vrCurrent())+
+    sheetPanel('Saved resolution register',workspaceTable(ledger.slice(-100).reverse(),[column('invoice','Invoice'),column('gstin','GSTIN'),column('treatment','Treatment'),column('status','Status'),column('notes','Reason'),column('evidence','Evidence')],'No reviews saved yet.',
+      r=>'<button data-control="'+r.control+'" data-identity="'+esc(JSON.parse(r.key)[1])+'" onclick="vrOpen(Number(this.dataset.control),this.dataset.identity)">Open</button>'),
+    'Latest 100 saved reviews shown; download the full Excel register. A source document removed after approval requires manual review or undo.') ;
+}
+function vrAppliedNotice(){
+  const applied=vrLedger().filter(r=>r.status==='Applied');
+  if(!applied.length)return '';
+  return '<div class="warn">'+applied.length+' invoice resolution(s) have reviewed draft inputs. Review the resolution register for changes to source records, subsequent manual edits, and overlapping adjustments before filing. <button onclick="go(\''+resolutionPage+'\')">Open variance resolution</button></div>';
+}
+const vrPreviousRender=render;
+render=function(){
+  if(page===resolutionPage){renderWorkspaceNavigation();renderRegistrationSelectors();$('view').innerHTML='<h2>Variance resolution</h2>'+vrCentre();return;}
+  vrPreviousRender();
+  if(p()&&['GSTR-9','GSTR-9C','Dashboard','Export centre'].includes(page)){
+    const el=$('view');el.insertAdjacentHTML('afterbegin',vrAppliedNotice()+'<div class="toolbar"><button onclick="go(\''+resolutionPage+'\')">Invoice variance resolution</button></div>');
+  }
+};
+studioStyles.textContent+='.vr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.vr-fields{display:grid;gap:6px}.vr-amount,#vr-review-form>label{display:grid;gap:5px;margin:10px 0}#vr-review-form textarea{width:100%;min-height:76px}#vr-review-form select{max-width:100%}#vr-review-form>label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}#vr-review-form details p{margin:8px 0}';
 
 startStudio();
 </script>
