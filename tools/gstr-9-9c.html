@@ -4633,6 +4633,63 @@ render=function(){
 };
 studioStyles.textContent+='.vr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.vr-fields{display:grid;gap:6px}.vr-amount,#vr-review-form>label{display:grid;gap:5px;margin:10px 0}#vr-review-form textarea{width:100%;min-height:76px}#vr-review-form select{max-width:100%}#vr-review-form>label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}#vr-review-form details p{margin:8px 0}';
 
+
+/* Professional studio phase 1: additive, read-only workflow navigation. */
+function uxCoverage(project, periodList, sources) {
+  const result=Object.fromEntries(sources.map(source=>[source,Object.fromEntries(periodList.map(period=>[period,0]))]));
+  for(const source of sources) for(const row of (project?.rows?.[source]||[])) {
+    if(Object.hasOwn(result[source],row.period)) result[source][row.period]++;
+  }
+  return result;
+}
+const uxSources=[['Sales','Sales books'],['GSTR1','GSTR-1'],['GSTR3B','GSTR-3B'],['Purchase','Purchase books'],['GSTR2B','GSTR-2B'],['ITC claims','ITC claims']];
+let uxMode='guided';
+function uxSetMode(mode){
+  if(!['guided','professional'].includes(mode)||importInProgress||workflowBusy||window.studioClearing)return;
+  uxMode=mode;render();
+}
+function uxOpenRegister(source){
+  if(!types.includes(source)||importInProgress||workflowBusy||window.studioClearing)return;
+  reg=source;go('Data Upload');
+}
+function uxDashboardPanel(){
+  const project=p();
+  if(!project)return '';
+  const coverage=uxCoverage(project,months,uxSources.map(s=>s[0]));
+  const observed=uxSources.reduce((n,[source])=>n+months.filter(m=>coverage[source][m]>0).length,0);
+  const total=months.length*uxSources.length;
+  const annualSources=[['Table8A','Table 8A detail'],['Trial balance','Trial balance / allocations']];
+  const button=(label,target)=>'<button type="button" data-target="'+esc(target)+'" onclick="go(this.dataset.target)">'+esc(label)+'</button>';
+  const upload=(source,label,tooltip)=>'<button type="button" class="ux-period" data-source="'+esc(source)+'" title="'+esc(tooltip)+'" aria-label="'+esc(tooltip)+'" onclick="uxOpenRegister(this.dataset.source)">'+esc(label)+'</button>';
+  const stages=[
+    ['Registration','Verify legal name, state and registration details.','GSTIN Master'],
+    ['Source documents','Import books and portal data; verify missing or nil periods.','Data Upload'],
+    ['Reconciliation','Compare documents and tax-head totals.','Invoice reconciliation'],
+    ['Variance resolution','Investigate differences and record evidence-backed decisions.','Variance resolution'],
+    ['GSTR-9 draft','Review annual return amounts and source evidence.','GSTR-9'],
+    ['GSTR-9C draft','Review applicability and audited financial reconciliation.','GSTR-9C'],
+    ['Compliance review','Verify applicable rules, liabilities and unresolved issues.','Compliance review'],
+    ['Export & backup','Download workings, drafts and workspace backups.','Export centre']
+  ];
+  const next=!observed?'Data Upload':!project.preparedAt?'Invoice reconciliation':'Compliance review';
+  const guided=uxMode==='guided'?'<div class="ux-next"><strong>Suggested next step</strong><span>'+esc(next==='Data Upload'?'Start by importing your source documents.':next==='Invoice reconciliation'?'Review source coverage, then compare your records.':'Review draft figures and compliance findings before export.')+'</span>'+button('Open '+next,next)+'</div><div class="ux-stages">'+stages.map(([title,description,target],i)=>'<div><span class="ux-number">'+(i+1)+'</span><strong>'+esc(title)+'</strong><p>'+esc(description)+'</p>'+button('Open '+title,target)+'</div>').join('')+'</div>':'<div class="toolbar">'+stages.map(([title,,target])=>button(title,target)).join('')+'</div>';
+  const header='<section class="panel ux-dashboard" aria-label="Preparation workflow"><div class="ux-head"><div><h3>Preparation workflow</h3><p class="muted">Choose a working style. All existing pages and calculations remain available.</p></div><div class="ux-mode" role="group" aria-label="Working style"><button type="button" aria-pressed="'+(uxMode==='guided')+'" onclick="uxSetMode(\'guided\')">Guided</button><button type="button" aria-pressed="'+(uxMode==='professional')+'" onclick="uxSetMode(\'professional\')">Professional</button></div></div>'+guided+'</section>';
+  const matrix='<section class="panel ux-dashboard" aria-label="Monthly source evidence"><h3>Monthly source evidence</h3><p><strong>'+observed+' / '+total+'</strong> source-month combinations contain imported records.</p><progress class="ux-progress" value="'+observed+'" max="'+total+'" aria-label="Source-month record coverage"></progress><p class="muted">Record presence is not verified completeness or filing readiness. A dash means no records are represented; check nil returns, quarterly filing and the applicable reporting period. Click a cell to open its source upload register.</p><div class="scroll"><table class="ux-matrix"><thead><tr><th scope="col">Period</th>'+uxSources.map(([,label])=>'<th scope="col">'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+months.map(month=>'<tr><th scope="row">'+esc(month)+'</th>'+uxSources.map(([source,label])=>{const count=coverage[source][month];return '<td class="'+(count?'ux-present':'ux-absent')+'">'+upload(source,count?fmt(count):'—',label+' '+month+': '+count+' records; open source upload')+'</td>'}).join('')+'</tr>').join('')+'</tbody></table></div><div class="ux-annual">'+annualSources.map(([source,label])=>'<div><strong>'+esc(label)+'</strong><span>'+fmt((project.rows[source]||[]).length)+' records</span>'+upload(source,'Open source','Open '+label+' upload')+'</div>').join('')+'<div><strong>GSTR-9 portal snapshot</strong><span>'+ (project.portal9?'Imported — review':'Not imported')+'</span>'+button('Open dashboard upload','Dashboard')+'</div></div></section>';
+  return header+matrix;
+}
+const uxPreviousRender=render;
+render=function(){
+  uxPreviousRender();
+  if(page==='Dashboard'&&p()){
+    const view=$('view'),hero=view.querySelector('.studio-hero');
+    if(hero)hero.insertAdjacentHTML('afterend',uxDashboardPanel());
+    else view.insertAdjacentHTML('afterbegin',uxDashboardPanel());
+  }
+};
+studioStyles.textContent+=`
+.ux-dashboard{margin:14px 0}.ux-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.ux-head h3,.ux-dashboard h3{margin-top:0}.ux-mode{display:flex;gap:4px;flex-wrap:wrap}.ux-mode button[aria-pressed=true]{background:#174f90;color:#fff;border-color:#174f90}.ux-next{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;background:#eef5ff;color:#163d68;border-radius:8px;margin:12px 0}.ux-next span{flex:1 1 220px}.ux-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}.ux-stages>div,.ux-annual>div{border:1px solid #d7e0eb;border-radius:9px;padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}.ux-stages p{margin:0;flex:1}.ux-number{display:inline-grid;place-items:center;width:28px;height:28px;background:#e8f0fa;color:#174f90;border-radius:50%;font-weight:700}.ux-progress{width:100%;accent-color:#176c49;height:12px}.ux-matrix{width:100%;min-width:650px}.ux-matrix td{text-align:center}.ux-period{min-width:42px;max-width:100%;white-space:normal;font-size:12px}.ux-present{background:#edf7ef;color:#164a2b}.ux-absent{background:#fff6e7;color:#785414}.ux-annual{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:12px}.ux-dashboard button:focus-visible{outline:2px solid #1769e0;outline-offset:2px}@media(max-width:550px){.ux-head{display:block}.ux-mode{margin-bottom:10px}.ux-next{align-items:flex-start}.ux-stages{grid-template-columns:1fr 1fr}.ux-stages button{max-width:100%;white-space:normal}}@media(max-width:390px){.ux-stages{grid-template-columns:1fr}}@media print{.ux-dashboard{display:none!important}}
+`;
+
 startStudio();
 </script>
 <!-- Third-party license notices
