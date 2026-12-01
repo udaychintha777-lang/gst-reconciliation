@@ -4732,6 +4732,101 @@ render=function(){
   }
 };
 
+
+/* Phase 2A: file selection review and advisory register quality checks. */
+function uxFilePreflight(file,register,maxBytes){
+  const name=String(file?.name||''),size=Number(file?.size);
+  if(!Number.isFinite(size)||size<=0)return 'Empty or unreadable file';
+  if(size>maxBytes)return 'Exceeds 50 MB limit';
+  if(!/\.(zip|pdf|csv|xls[xm]?|json)$/i.test(name))return 'Unsupported extension';
+  if(/\.pdf$/i.test(name)&&register!=='GSTR3B')return 'Select GSTR-3B to import a filed PDF';
+  return '';
+}
+function uxQualityReview(records,register,definitions,periods,fields){
+  const missing=v=>v==null||String(v).trim()==='';
+  const validDate=v=>{const t=String(v);if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return false;const d=new Date(t+'T00:00:00Z');return Number.isFinite(d.valueOf())&&d.toISOString().slice(0,10)===t;};
+  const documentSources=['Sales','Purchase','GSTR1','GSTR2B','Table8A'];
+  const docKey=r=>{
+    if(!documentSources.includes(register)||!r.gstin||!r.invoice||!validDate(r.date)||!['INV','CN','DN'].includes(String(r.kind||'INV').toUpperCase()))return '';
+    return JSON.stringify([String(r.gstin).trim().toUpperCase(),String(r.invoice).trim().toUpperCase(),r.date,String(r.kind||'INV').toUpperCase()]);
+  };
+  const counts=new Map();
+  for(const r of records){const k=docKey(r);if(k)counts.set(k,(counts.get(k)||0)+1);}
+  const findings=[];
+  records.forEach((r,index)=>{
+    const part=register==='Trial balance'&&!r.accountCode?definitions[1]:definitions[0];
+    const issues=[];
+    const required=part.required.filter(k=>missing(r[k]));
+    if(required.length)issues.push('Missing template fields: '+required.join(', '));
+    for(const k of part.fields.filter(k=>['date','paymentDate','originalDate','filingDate'].includes(k)))if(!missing(r[k])&&!validDate(r[k]))issues.push('Invalid calendar date: '+k);
+    for(const k of part.fields.filter(k=>['period','bookedPeriod','return1Period','return3BPeriod'].includes(k)))if(!missing(r[k])&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(r[k])))issues.push('Invalid month format: '+k);
+    if(!missing(r.gstin)&&!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(String(r.gstin).trim().toUpperCase()))issues.push('GSTIN structure needs review (not portal verification)');
+    if(documentSources.includes(register)&&String(r.kind).toUpperCase()==='CN'&&fields.some(k=>Number(r[k])>0))issues.push('Credit note sign needs review');
+    if(part.fields.includes('period')&&!missing(r.period)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(String(r.period))&&!periods.includes(r.period)&&register!=='Next-year adjustments')issues.push('Outside FY return period — verify cross-year treatment');
+    const k=docKey(r);if(k&&counts.get(k)>1)issues.push('Repeated document identity — may be split lines; verify before changing');
+    if(issues.length)findings.push({index:index+1,document:r.invoice||r.reference||r.accountCode||r.category||'',period:r.period||'',source:r.source||'',issues:issues.join('; ')});
+  });
+  return findings;
+}
+let uxFiles=null,uxQualityPage=0;
+function uxStageFiles(files){
+  if(importInProgress||workflowBusy||window.studioClearing||!p())return;
+  uxFiles={owner:db.active,project:p(),register:reg,files:Array.from(files||[])};
+  render();
+}
+function uxCurrentFiles(){
+  if(uxFiles&&(uxFiles.owner!==db.active||uxFiles.project!==p()||uxFiles.register!==reg))uxFiles=null;
+  return uxFiles?.files||[];
+}
+function uxClearFiles(){
+  if(importInProgress||workflowBusy||window.studioClearing)return;
+  uxFiles=null;render();
+}
+async function uxConfirmFiles(){
+  if(importInProgress||workflowBusy||window.studioClearing||!p())return;
+  const selected=uxCurrentFiles().filter(f=>!uxFilePreflight(f,reg,publicMaxFileBytes));
+  if(!selected.length)return;
+  uxFiles=null;
+  await upload(selected);
+  uxQualityPage=0;render();
+}
+function uxUploadReviewPanel(){
+  const selected=uxCurrentFiles();
+  const valid=selected.filter(f=>!uxFilePreflight(f,reg,publicMaxFileBytes));
+  const busy=importInProgress||workflowBusy||window.studioClearing;
+  const list=selected.map(f=>({file:f.name,size:(f.size/1024).toLocaleString('en-IN',{maximumFractionDigits:1})+' KB',status:uxFilePreflight(f,reg,publicMaxFileBytes)||'Ready for parser validation'}));
+  return sheetPanel('Review selected files before import',
+    '<p><strong>Selected GSTIN:</strong> '+esc(db.active)+' · <strong>Destination:</strong> '+esc(registerDefinitions[reg].title)+'</p>'+
+    (selected.length?workspaceTable(list,[column('file','File'),column('size','Size'),column('status','Pre-check')])+'<div class="toolbar"><button type="button" class="primary" onclick="uxConfirmFiles()" '+(!valid.length||busy?'disabled':'')+'>Import '+valid.length+' eligible file(s)</button><button type="button" onclick="uxClearFiles()" '+(busy?'disabled':'')+'>Clear selection</button></div>':'<p class="muted">Choose files above. A preview will appear here before anything is imported.</p>'),
+    'File size, extension and PDF destination are checked before import. The existing importer still validates file contents and duplicate uploads. Invalid selections will not be imported.');
+}
+function uxQualityFindings(){
+  return uxQualityReview(rows(reg),reg,registerTemplateParts(reg),months,['taxable',...heads]);
+}
+function uxQualityMove(delta){uxQualityPage=Math.max(0,uxQualityPage+delta);render();}
+function uxQualityDownload(){
+  if(!p()||importInProgress||workflowBusy||window.studioClearing)return;
+  const findings=uxQualityFindings();
+  dl('GST-Data-Quality-'+reg.replace(/[^a-z0-9]+/gi,'-')+'.csv',csv(findings,['index','document','period','source','issues']),'text/csv;charset=utf-8');
+}
+function uxQualityPanel(){
+  const records=rows(reg);
+  const findings=uxQualityFindings(),limit=50;
+  const pagesCount=Math.max(1,Math.ceil(findings.length/limit));
+  uxQualityPage=Math.min(uxQualityPage,pagesCount-1);
+  const subset=findings.slice(uxQualityPage*limit,(uxQualityPage+1)*limit);
+  return sheetPanel('Imported data quality review',
+    '<p><strong>'+fmt(records.length)+'</strong> imported records · <strong>'+fmt(findings.length)+'</strong> records with advisory flags</p>'+
+    workspaceTable(subset,[column('index','Register row'),column('document','Document / reference'),column('period','Period'),column('source','Source file'),column('issues','Review required')],records.length?'No flags detected by these checks.':'Import records to begin the review.')+
+    '<div class="toolbar"><button type="button" onclick="uxQualityMove(-1)" '+(!uxQualityPage?'disabled':'')+'>Previous</button><span>Page '+(uxQualityPage+1)+' / '+pagesCount+'</span><button type="button" onclick="uxQualityMove(1)" '+(uxQualityPage+1>=pagesCount?'disabled':'')+'>Next</button><button type="button" onclick="uxQualityDownload()" '+(!findings.length?'disabled':'')+'>Download all flagged rows (CSV)</button><button type="button" onclick="go(\'Registers\')">Open register to investigate</button></div>',
+    'Advisory checks only; no imported amounts are modified. Repeated documents and cross-year periods can be legitimate. Normalized numeric blanks may already be zero, so this report does not establish statutory completeness or correctness.');
+}
+const uxPhase2PreviousUploadPanel=dataUploadPanel;
+dataUploadPanel=function(){
+  const original=uxPhase2PreviousUploadPanel();
+  return original.replace('onchange="upload(this.files)"','onchange="uxStageFiles(this.files)"')+uxUploadReviewPanel()+uxQualityPanel();
+};
+
 startStudio();
 </script>
 <!-- Third-party license notices
