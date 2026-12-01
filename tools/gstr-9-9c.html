@@ -5056,6 +5056,7 @@ const threeWayLabels=['Purchase register','GSTR-2B','ITC Claimed Register'];
 const threeWayPeriods=[bookingPeriod,row=>row.period,claimReturnPeriod];
 pages.splice(pages.indexOf(resolutionPage),0,threeWayPage);
 let threeWayFilter='',threeWayQuery='',threeWayPageIndex=0,threeWayGST='';
+let threeWaySupplier='',supplierPageIndex=0;
 
 function threeWayReview(sourceRows,coverage,selectedPeriods) {
   const documents=new Map();
@@ -5091,7 +5092,8 @@ function threeWayData() {
   const coverage=sources.map(records=>records.some(row=>row.kind!=='SUMMARY'));
   const documents=threeWayReview(sources,coverage,periods);
   const query=threeWayQuery.trim().toLowerCase();
-  const filtered=documents.filter(item=>(!threeWayFilter||item.flags.includes(threeWayFilter)||
+  const filtered=documents.filter(item=>(!threeWaySupplier||partyGstin(item.row.gstin)===threeWaySupplier) &&
+    (!threeWayFilter||item.flags.includes(threeWayFilter)||
     threeWayFilter==='Matched'&&!item.flags.length) &&
     (!query||[item.row.invoice,item.row.gstin,...item.groups.flat().map(partySourceName),partyNameFor(item.row)].join(' ').toLowerCase().includes(query)));
   return {periods,documents,filtered};
@@ -5100,6 +5102,66 @@ function threeWayData() {
 function threeWayParty(item) {
   const names=[...new Map(item.groups.flat().map(partySourceName).filter(Boolean).map(name=>[name.toLowerCase(),name])).values()];
   return names.length>1?names.join(' / ')+' (verify name)':names[0]||partyNameFor(item.row);
+}
+
+function supplierItcSummary(documents) {
+  const suppliers=new Map();
+  for(const item of documents) {
+    const gstin=partyGstin(item.row.gstin);
+    if(!gstin) continue;
+    if(!suppliers.has(gstin)) suppliers.set(gstin,{gstin,names:new Set(),documents:0,flagged:0,
+      totals:[{},{},{}],difference:[{},{}],priority:0});
+    const supplier=suppliers.get(gstin);
+    for(const name of item.groups.flat().map(partySourceName).filter(Boolean)) supplier.names.add(name);
+    supplier.documents++;
+    if(item.flags.length) supplier.flagged++;
+    const single=item.valid?item.groups.map(group=>group.length===1?group[0]:null):[null,null,null];
+    single.forEach((row,i)=>{
+      if(!row) return;
+      for(const head of heads) {
+        if(row[head]!=null && row[head]!=='') supplier.totals[i][head]=n(supplier.totals[i][head])+n(row[head]);
+      }
+    });
+    for(const [index,source] of [0,2].entries()) {
+      if(!item.flags.includes('Tax-head difference')||!single[source]||!single[1]) continue;
+      for(const head of heads) {
+        if([single[source][head],single[1][head]].some(value=>value==null||value==='')) continue;
+        const delta=rnd(n(single[source][head])-n(single[1][head]));
+        supplier.difference[index][head]=n(supplier.difference[index][head])+delta;
+        supplier.priority+=Math.abs(delta);
+      }
+    }
+  }
+  return [...suppliers.values()].sort((a,b)=>b.priority-a.priority||b.flagged-a.flagged||a.gstin.localeCompare(b.gstin));
+}
+
+function selectThreeWaySupplier(gstin) {
+  threeWaySupplier=gstin;threeWayFilter='';threeWayQuery='';threeWayPageIndex=0;
+  render();
+  $('three-way-invoices')?.scrollIntoView({block:'start'});
+}
+
+function supplierItcPanel(documents) {
+  const suppliers=supplierItcSummary(documents);
+  const count=Math.max(1,Math.ceil(suppliers.length/25));
+  supplierPageIndex=Math.max(0,Math.min(supplierPageIndex,count-1));
+  const amounts=values=>heads.filter(head=>Object.hasOwn(values,head)).map(head=>
+    head.toUpperCase()+' '+money(rnd(values[head]))).join(' · ');
+  const data=suppliers.slice(supplierPageIndex*25,(supplierPageIndex+1)*25).map(supplier=>{
+    const names=[...new Map([...supplier.names].map(name=>[name.toLowerCase(),name])).values()];
+    return {...supplier,partyName:names.length>1?names.join(' / ')+' (verify name)':names[0]||partyNameFor(supplier),
+      purchase:amounts(supplier.totals[0]),portal:amounts(supplier.totals[1]),claimed:amounts(supplier.totals[2]),
+      purchaseDelta:amounts(supplier.difference[0]),claimDelta:amounts(supplier.difference[1])};
+  });
+  const table=workspaceTable(data,[column('gstin','Supplier GSTIN'),column('documents','Invoices',true),
+    column('flagged','Flagged invoices',true),column('purchase','Purchase GST'),column('portal','GSTR-2B GST'),
+    column('claimed','Claimed ITC'),column('purchaseDelta','Purchase less GSTR-2B'),column('claimDelta','Claims less GSTR-2B')],
+    'No suppliers with a GSTIN in the selected period.',row=>'<button data-gstin="'+esc(row.gstin)+
+    '" aria-label="View invoices for '+esc(row.gstin)+'" onclick="selectThreeWaySupplier(this.dataset.gstin)">View invoices</button>');
+  const nav=count>1?'<div class="toolbar"><button '+(supplierPageIndex?'':'disabled ')+'onclick="supplierPageIndex--;render()">Previous suppliers</button>'+
+    '<span>Page '+(supplierPageIndex+1)+' of '+count+'</span><button '+(supplierPageIndex+1<count?'':'disabled ')+'onclick="supplierPageIndex++;render()">Next suppliers</button></div>':'';
+  return sheetPanel('Supplier ITC summary',table+nav,
+    'Suppliers are ranked by the size of comparable tax differences before netting, then by flagged invoice count. Amounts use single records per source and invoice. Difference columns show signed net tax-head differences for flagged, comparable records. Missing and repeated records are counted in the invoice review.');
 }
 
 function threeWayResolutionLinks() {
@@ -5135,7 +5197,7 @@ function threeWayExport() {
 
 function threeWayPanel() {
   if(!p()) return sheetPanel(threeWayPage,'Select or create a GSTIN first.');
-  if(threeWayGST!==db.active){threeWayGST=db.active;threeWayPageIndex=0;threeWayFilter='';threeWayQuery='';}
+  if(threeWayGST!==db.active){threeWayGST=db.active;threeWayPageIndex=0;threeWayFilter='';threeWayQuery='';threeWaySupplier='';supplierPageIndex=0;}
   const {periods,documents,filtered}=threeWayData();
   const pageCount=Math.max(1,Math.ceil(filtered.length/50));
   threeWayPageIndex=Math.min(threeWayPageIndex,pageCount-1);
@@ -5159,7 +5221,10 @@ function threeWayPanel() {
   const nav='<div class="toolbar"><button '+(threeWayPageIndex?'':'disabled ')+'onclick="threeWayPageIndex--;render()">Previous</button>'+
     '<span>Page '+(threeWayPageIndex+1)+' of '+pageCount+'</span><button '+(threeWayPageIndex+1<pageCount?'':'disabled ')+'onclick="threeWayPageIndex++;render()">Next</button></div>';
   const monthly=reconcileControl(13,periods).filter(row=>heads.includes(row.head)).map(row=>({...row,group:monthLabel(row.group),head:fieldLabels[row.head]}));
-  return sheetPanel('Purchase register vs GSTR-2B vs ITC claims',periodPicker('reconciliation')+toolbar+
+  const supplierScope=threeWaySupplier?'<div class="toolbar"><strong>'+esc(threeWaySupplier+' · '+partyNameFor({gstin:threeWaySupplier}))+
+    '</strong><button onclick="selectThreeWaySupplier(\'\')">Show all suppliers</button></div>':'';
+  return sheetPanel('Review period','<div class="toolbar">'+periodPicker('reconciliation')+'</div>')+supplierItcPanel(documents)+
+    sheetPanel('Purchase register vs GSTR-2B vs ITC claims','<div id="three-way-invoices"></div>'+supplierScope+toolbar+
     metrics([['Documents in scope',documents.length],['With review flags',documents.filter(item=>item.flags.length).length],['Showing',filtered.length]])+table+nav,
     'Documents match by GSTIN, type, number and date. The selected months include an invoice if any source falls in scope. Multiple rows need review for split entries or duplicates. A missing row reflects uploaded data.')+
     sheetPanel('Monthly gross claims vs filed GSTR-3B Table 4A',workspaceTable(monthly,[column('group','Claim month'),column('head','Tax head'),
