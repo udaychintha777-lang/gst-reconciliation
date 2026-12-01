@@ -1302,6 +1302,7 @@ async function exportWorkingWorkbook(traceOnly=false) {
     ['GSTR3B payments',filedPaymentExport()],
     ['GSTR9C working',model.statement],['Source coverage',sourceSummary()],
     ['Findings and actions',analyseProject()],['Invoice resolutions',vrWorkingRows(p())],
+    ['Approval re-review',approvalReviewWorkbookRows(p(),model.statement)],
     ['Control index',reconciliationSpecs.map(([control,,,grouping],i)=>({sheet:'Control '+String(i+1).padStart(2,'0'),control,grouping}))],
     ['Compliance',checks()],['Audit',p().audit], ...types.map(name=>[name,rows(name)]),
     ...(traceOnly?[]:reconciliationSpecs.map(([, , ,mode],index)=>['Control '+String(index+1).padStart(2,'0'),reconcileControl(index)]))
@@ -5587,7 +5588,7 @@ function filingReadinessPanel() {
   const picker='<div class="toolbar"><label>Show <select onchange="filingQueueFilter=this.value;render()">'+
     '<option value="">All review items</option>'+filingQueueGroups.map(group=>'<option value="'+esc(group)+'" '+
       (group===filingQueueFilter?'selected':'')+'>'+esc(group)+'</option>').join('')+'</select></label></div>';
-  return sheetPanel('Review queue · FY 2025–26',
+  return approvalReReviewPanel()+sheetPanel('Review queue · FY 2025–26',
     '<p>'+esc(registrationDetails().legalName||'')+' · '+esc(db.active)+'</p>'+
     metrics(filingQueueGroups.map((group,i)=>[group,tasks[i].length]))+picker+
     workspaceTable(visible,[column('group','Review area'),column('title','Item'),column('detail','What to check')],
@@ -5877,6 +5878,93 @@ render=function(){
   renderWorkspaceNavigation();renderRegistrationSelectors();
   $('view').innerHTML='<h2>Branch transfers</h2>'+branchTransferPanel();
 };
+
+/* Compare the evidence behind FY 2025–26 draft approvals with current inputs. */
+function approvalSnapshot(value) {
+  try {
+    const parts=JSON.parse(value);
+    return Array.isArray(parts)?parts:[];
+  } catch {return [];}
+}
+function approvalFigureLine(labels,values) {
+  return labels.map((label,i)=>label+' '+money(values[i]??null)).join(' · ');
+}
+function approvalReviewRows(project=p(),annual=annualCMatrix(project)) {
+  const itc=(project.invoiceResolutions||[]).filter(record=>record.guidedItc?.snapshot&&record.status==='Reviewed · no draft change');
+  const branch=Object.entries(project.branchTransferReviews||{}).filter(([,review])=>review?.snapshot);
+  const totals=guidedItcTotals(annual);
+  const itcIndex=itc.length?guidedItcEvidenceIndex(project):new Map();
+  const itcRows=itc.map(record=>{
+    const previous=approvalSnapshot(record.guidedItc.snapshot);
+    const priorTotals=Array.isArray(previous[0])?previous[0]:[];
+    const evidence=itcIndex.get(record.identity);
+    const current=guidedItcSnapshot(evidence,totals);
+    const currentParts=approvalSnapshot(current);
+    const annualChanged=JSON.stringify(priorTotals)!==JSON.stringify(totals);
+    const invoiceChanged=current&&JSON.stringify(previous.slice(1))!==JSON.stringify(currentParts.slice(1));
+    const flags=[!current?'Invoice evidence or Table 12F no longer supports the approval':'',
+      invoiceChanged?'Supporting invoice records changed':'',annualChanged?'Table 12 values changed':''].filter(Boolean);
+    const labels=['12D','12E','12F'];
+    const sourceFields=['Claim','GSTR-2B','Purchase'];
+    const invoiceFigures=values=>sourceFields.map((label,i)=>label+' · '+
+      approvalFigureLine(heads.map(head=>head.toUpperCase()),values[i]||[])).join(' | ');
+    const priorValues=previous.slice(1,4).map(row=>Array.isArray(row)?row.slice(-heads.length):[]);
+    const values=evidence?.map(group=>group.length===1?heads.map(head=>group[0][head]):[])||[];
+    return {form:'GSTR-9C Table 13',invoice:record.invoice,gstin:record.gstin,kind:'itc',key:record.identity,
+      status:current===record.guidedItc.snapshot?'Current':'Needs re-review',reason:flags.join(' · '),
+      approved:approvalFigureLine(labels,priorTotals)+' | '+invoiceFigures(priorValues),
+      current:approvalFigureLine(labels,totals)+' | '+invoiceFigures(values),
+      reference:record.evidence||''};
+  });
+  const sender=branch[0]?.[1]?.sender||db.active;
+  const audited=annual.find(row=>row.id==='5A')?.value??null;
+  const existing5D=project.manual['5D']!=null||(project.rows['Trial balance']||[]).some(row=>row.category==='5D');
+  const items=branch.length?new Map(branchTransferItems(sender,project).map(item=>[item.key,item])):new Map();
+  const branchRows=branch.map(([key,review])=>{
+    const previous=approvalSnapshot(review.snapshot),id=approvalSnapshot(key),item=items.get(key);
+    const snapshot=item?branchTransferFingerprint(item,audited):'';
+    const approvedInvoice=Array.isArray(previous[4])?previous[4].at(-amountColumns.length):null;
+    const labels=['Table 5A','GSTR-1 taxable value'];
+    const flags=[existing5D?'Table 5D has a separate input or audited allocation':'',
+      previous[0]!==audited?'Audited Table 5A changed':'',
+      !snapshot?'Dispatch evidence no longer supports the approval':
+        JSON.stringify(previous.slice(1))!==JSON.stringify(approvalSnapshot(snapshot).slice(1))?'Dispatch records changed':''].filter(Boolean);
+    return {form:'GSTR-9C Table 5D',invoice:item?.invoice||id[1]||'',gstin:item?.recipient||id[0]||'',kind:'branch',key,
+      status:snapshot===review.snapshot&&!existing5D?'Current':'Needs re-review',reason:flags.join(' · '),
+      approved:approvalFigureLine(labels,[previous[0],approvedInvoice]),
+      current:approvalFigureLine(labels,[audited,item?.portal.length===1?item.portal[0].taxable:null]),
+      reference:review.evidence||''};
+  });
+  return [...branchRows,...itcRows];
+}
+function openApprovalReReview(kind,key) {
+  if(!p()||importInProgress||workflowBusy||window.studioClearing) return;
+  if(kind==='itc') {
+    if(reconcileControl(guidedItcControl).some(row=>vrIdentity(row)===key)) return vrOpen(guidedItcControl,key);
+    return uxOpenRegister('ITC claims');
+  }
+  if(branchTransferItems(db.active,p()).some(item=>item.key===key)) {
+    branchTransferGST=db.active;branchTransferSelection=JSON.stringify([db.active,key]);branchTransferIndex=0;
+    return go(branchTransferPage);
+  }
+  return uxOpenRegister('GSTR1');
+}
+function approvalReReviewPanel() {
+  const records=approvalReviewRows().filter(row=>row.status==='Needs re-review');
+  if(!records.length) return '';
+  return sheetPanel('Needs re-review · '+records.length,workspaceTable(records,[
+    column('form','Draft table'),column('invoice','Invoice'),column('gstin','Counterparty GSTIN'),column('reason','What changed'),
+    column('approved','When approved'),column('current','Current evidence')
+  ],'',row=>'<button data-kind="'+esc(row.kind)+'" data-key="'+esc(row.key)+
+    '" onclick="openApprovalReReview(this.dataset.kind,this.dataset.key)">Review evidence</button>'),
+    'These approvals are withheld from the draft while the current evidence differs. Review the updated records before approving again.');
+}
+function approvalReviewWorkbookRows(project,annual) {
+  return approvalReviewRows(project,annual).map(({form,invoice,gstin,status,reason,approved,current,reference})=>({
+    'Draft table':form,Invoice:invoice,GSTIN:gstin,'Party name':partyNameFor({gstin}),Status:status,
+    'What changed':reason,'When approved':approved,'Current evidence':current,'Evidence reference':reference
+  }));
+}
 
 startStudio();
 </script>
