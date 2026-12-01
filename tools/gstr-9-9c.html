@@ -1284,14 +1284,16 @@ function saveControlReview() {
   auditReview(reconciliationSpecs[selectedControl][0],status,detail);
   render();
 }
-async function exportWorkingWorkbook(traceOnly=false) {
+async function exportWorkingWorkbook(traceOnly=false,reviewPack=false) {
   try {
   if (!window.XLSX) return alert('Excel library unavailable');
   const workbook = XLSX.utils.book_new();
+  const gstin=db.active;
   const model=exportFormSources(p());
   const risks=auditRiskRegister();
   XLSX.utils.book_append_sheet(workbook,makeExecutiveDashboard(risks),'Executive summary');
   const schedules = [
+    ...(reviewPack?reviewPackSheets(model):[]),
     ['Registration profile',registrationReportRows()],...fiscalSummaryWorkbookSheets(),['Annual key figures',summaryIndicators()],['Audit readiness',auditWorkbookRows(risks)],['Source totals',sourceAmountOverview()],['Reconciliation overview',controlOverview()],
     ['Advance receipts',advanceWorkingRows(p())],['Advance invoice links',advanceInvoiceWorkingRows(p())],
     ['Cross-year review',classifyCrossYear(p()).details],['ITC booking reconciliation',itcBookingReconciliation(p()).details],['GSTR9 working',model.annual],['GSTR9 Table 6 types',table6ReviewRows(p(),model.annual)],['GSTR9 payments',annualPaymentWorkbookRows()],
@@ -1324,8 +1326,12 @@ async function exportWorkingWorkbook(traceOnly=false) {
     XLSX.utils.book_append_sheet(workbook,sheet,name);
   }
   addFormTraceSheets(workbook,schedules,p(),model);
+  if(reviewPack) {
+    const front=['Review cover','Open Issues','GSTR-9 Form','GSTR-9C Form','Source inventory'];
+    workbook.SheetNames=[...front,...workbook.SheetNames.filter(name=>!front.includes(name))];
+  }
   const bytes=await styledWorkbookBytes(workbook);
-  dl(traceOnly?'GST_Forms_and_Trace_FY_2025-26.xlsx':'GST_Annual_Working_FY_2025-26.xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  dl(reviewPack?'GST_Review_Pack_'+gstin+'_FY_2025-26.xlsx':traceOnly?'GST_Forms_and_Trace_FY_2025-26.xlsx':'GST_Annual_Working_FY_2025-26.xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   } catch(error) {alert(error.message);}
 }
 exportX = exportWorkingWorkbook;
@@ -2290,6 +2296,7 @@ function workingReportSections() {
 }
 function workflowExports() {
   return '<h2>Download reports</h2><div class="panel"><h3>Working reports</h3><div class="toolbar">'+
+    workflowButton('Download Excel review pack','downloadReviewPack()',true)+
     workflowButton('Download working Excel','exportWorkingWorkbook()',true)+
     workflowButton('Download forms and source trace Excel','exportWorkingWorkbook(true)')+
     workflowButton('Download working PDF',"downloadStudioPdf('working')")+
@@ -5530,7 +5537,7 @@ function filingReconciliationTasks() {
     const largest=differences.reduce((a,b)=>Math.abs(a.difference)>=Math.abs(b.difference)?a:b);
     return [{title,detail:differences.length+' differences across months and amount types. Largest: '+
       monthLabel(largest.group)+' · '+fieldLabels[largest.head]+' · ₹'+money(Math.abs(largest.difference))+'.',
-      route:'monthly',target:index,button:'Open monthly comparison'}];
+      route:'monthly',target:index,amount:largest.difference,period:largest.group,taxHead:largest.head,button:'Open monthly comparison'}];
   });
   const sources=threeWayRegisters.map(rows);
   if(sources.every((source,i)=>source.some(row=>row.kind!=='SUMMARY'&&months.includes(threeWayPeriods[i](row))))) {
@@ -5540,12 +5547,10 @@ function filingReconciliationTasks() {
   }
   return tasks;
 }
-function filingDraftTasks(project) {
+function filingDraftTasks(project,audited=annualCMatrix(project)) {
   const tasks=[];
   if(!project.portal9) tasks.push({title:'GSTR-9 portal snapshot missing',detail:'Import the system-computed annual snapshot to compare draft amounts with the portal baseline.',
     route:'page',target:'Dashboard',button:'Open dashboard upload'});
-  const annual=annual9Matrix(project);
-  const audited=annualCMatrix(project,annual);
   const draftCases=[['5A','5','Verify audited turnover allocated to this GSTIN.'],['12A','12','Verify ITC allocated from the audited financial statements.'],
     ['5R','5','Review the turnover reconciliation and supporting explanation.'],['7G','7','Review the taxable turnover reconciliation.'],
     ['12F','12','Review the difference between book ITC and annual-return ITC.'],['14T','14','Review the expense-wise ITC reconciliation.']];
@@ -5555,7 +5560,7 @@ function filingDraftTasks(project) {
     if(missing?value!=null:value==null||Math.abs(value)<.01) continue;
     tasks.push({title:'GSTR-9C Table '+rowId+' · '+(missing?'figure to verify':'difference to review'),
       detail:(missing?'':'₹'+money(value)+' · ')+action+' Check GSTR-9C applicability for this registration.',
-      route:'9C',target:tableId,button:'Open GSTR-9C Table '+tableId});
+      route:'9C',target:tableId,amount:missing?null:value,button:'Open GSTR-9C Table '+tableId});
   }
   tasks.push({title:'Check annual return tables and source evidence',detail:'Review figures and explanations for the applicable GSTR-9 tables before filing.',
     route:'page',target:'GSTR-9',button:'Open GSTR-9 draft'});
@@ -5579,10 +5584,13 @@ function openFilingQueueItem(route,target) {
   threeWayFilter='';threeWayQuery='';threeWaySupplier='';threeWayPageIndex=0;
   return go(threeWayPage);
 }
+function filingQueueTasks(project,statement) {
+  return [filingSourceTasks(project),filingReconciliationTasks(),filingDraftTasks(project,statement)];
+}
 function filingReadinessPanel() {
   if(!p()) return sheetPanel(filingReadinessPage,'Select or create a GSTIN workspace to see its filing review.');
   if(filingQueueGST!==db.active){filingQueueGST=db.active;filingQueueFilter='';}
-  const tasks=[filingSourceTasks(p()),filingReconciliationTasks(),filingDraftTasks(p())];
+  const tasks=filingQueueTasks(p());
   const visible=tasks.flatMap((items,i)=>items.map(item=>({...item,group:filingQueueGroups[i]})))
     .filter(item=>!filingQueueFilter||item.group===filingQueueFilter);
   const picker='<div class="toolbar"><label>Show <select onchange="filingQueueFilter=this.value;render()">'+
@@ -5590,7 +5598,8 @@ function filingReadinessPanel() {
       (group===filingQueueFilter?'selected':'')+'>'+esc(group)+'</option>').join('')+'</select></label></div>';
   return approvalReReviewPanel()+sheetPanel('Review queue · FY 2025–26',
     '<p>'+esc(registrationDetails().legalName||'')+' · '+esc(db.active)+'</p>'+
-    metrics(filingQueueGroups.map((group,i)=>[group,tasks[i].length]))+picker+
+    metrics(filingQueueGroups.map((group,i)=>[group,tasks[i].length]))+
+    '<div class="toolbar"><button onclick="downloadReviewPack()">Download Excel review pack</button></div>'+picker+
     workspaceTable(visible,[column('group','Review area'),column('title','Item'),column('detail','What to check')],
       'No items in this group for the uploaded records.',item=>'<button data-route="'+esc(item.route)+'" data-target="'+esc(item.target)+
       '" onclick="openFilingQueueItem(this.dataset.route,this.dataset.target)">'+esc(item.button)+'</button>'),
@@ -5964,6 +5973,48 @@ function approvalReviewWorkbookRows(project,annual) {
     'Draft table':form,Invoice:invoice,GSTIN:gstin,'Party name':partyNameFor({gstin}),Status:status,
     'What changed':reason,'When approved':approved,'Current evidence':current,'Evidence reference':reference
   }));
+}
+
+
+/* Capture the current registration and the same review queue used on screen. */
+function downloadReviewPack() {
+  if(!p()||importInProgress||workflowBusy||window.studioClearing) return;
+  return exportWorkingWorkbook(false,true);
+}
+function reviewPackSheets(model) {
+  const project=p(),gstin=db.active;
+  const stale=approvalReviewRows(project,model.statement).filter(row=>row.status==='Needs re-review');
+  const queue=filingQueueTasks(project,model.statement);
+  const issue=(area,item,detail,next,extra={})=>({GSTIN:gstin,'Review area':area,Item:item,
+    Detail:detail,'Difference (INR)':extra.amount??null,Period:extra.period||'',
+    'Tax head':extra.taxHead?fieldLabels[extra.taxHead]||extra.taxHead:'','Next action':next});
+  const issues=[
+    ...stale.map(row=>issue('Needs re-review',row.form+' · '+row.invoice+' · '+row.gstin,
+      [row.reason,'At approval: '+row.approved,'Current: '+row.current].join(' | '),
+      row.kind==='branch'?'Open Branch transfers or the GSTR-1 upload.':'Open Claimed invoices to GSTR-2B in Variance resolution.')),
+    ...queue.flatMap((items,i)=>items.map(item=>issue(filingQueueGroups[i],item.title,item.detail,item.button,item)))
+  ];
+  const inventory=types.flatMap(register=>{
+    const files=new Map();
+    for(const row of rows(register)) {
+      const source=row.source||'Source filename unavailable';
+      const entry=files.get(source)||{count:0,periods:new Set()};
+      entry.count++;
+      if(row.period) entry.periods.add(row.period);
+      files.set(source,entry);
+    }
+    return [...files].map(([source,entry])=>({Register:register,'Source file / label':source,Records:entry.count,
+      'Periods represented':[...entry.periods].sort().join(', ')}));
+  });
+  if(project.portal9) inventory.push({Register:'GSTR-9 portal snapshot','Source file / label':project.portal9Source||'Source filename unavailable',
+    Records:1,'Periods represented':'FY 2025–26'});
+  const cover=[
+    ['GSTIN',gstin],['Legal name',registrationDetails().legalName||''],['Financial year','2025–26'],
+    ['Exported at (IST)',new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})],
+    ['Status','Working draft for review'],['Items requiring re-review',stale.length],
+    ['Review queue items',issues.length],['Review order','Start with Open Issues, then verify the draft forms and supporting workings.']
+  ].map(([Field,Value])=>({Field,Value}));
+  return [['Review cover',cover],['Open Issues',issues],['Source inventory',inventory]];
 }
 
 startStudio();
