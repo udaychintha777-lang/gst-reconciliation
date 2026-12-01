@@ -4633,6 +4633,91 @@ render=function(){
 };
 studioStyles.textContent+='.vr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.vr-fields{display:grid;gap:6px}.vr-amount,#vr-review-form>label{display:grid;gap:5px;margin:10px 0}#vr-review-form textarea{width:100%;min-height:76px}#vr-review-form select{max-width:100%}#vr-review-form>label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}#vr-review-form details p{margin:8px 0}';
 
+
+/* Guided review: presentation-only, no changes to statutory calculation or draft inputs. */
+const guidePage='Guided review';
+pages.splice(pages.indexOf('Dashboard')+1,0,guidePage);
+let guideFilter='Open',guideControl='All',guideSearch='',guideOffset=0;
+function guideCollect(){
+  const project=p(),ledger=vrLedger(project),records=new Map(ledger.map(r=>[r.key,r])),found=new Set(),items=[];
+  const controls=reconciliationSpecs.map((spec,i)=>({spec,i})).filter(x=>x.spec[3]==='invoice');
+  for(const {spec,i} of controls){
+    const groups=new Map();
+    for(const row of reconcileControl(i)){
+      const key=vrKey(i,row),old=records.get(key);
+      if(row.status==='Matched'&&!old)continue;
+      const existing=groups.get(key);
+      if(existing){existing.occurrences++;continue;}
+      found.add(key);
+      const review=vrState(row,old);
+      groups.set(key,{control:i,controlName:spec[0],key,identity:vrIdentity(row),invoice:row.invoice,gstin:row.gstin,date:row.date,status:row.status,review,difference:row.difference,occurrences:1,action:row.action||'Verify source documents',orphan:false});
+    }
+    items.push(...groups.values());
+  }
+  for(const r of ledger)if(!found.has(r.key)){
+    items.push({control:r.control,controlName:reconciliationSpecs[r.control]?.[0]||'Unknown control',key:r.key,identity:'',invoice:r.invoice,gstin:r.gstin,date:r.date,status:'Source document absent',review:'Source absent',difference:null,occurrences:1,action:'Check removed or changed source document and saved adjustments; use the original resolution register.',orphan:true});
+  }
+  return items.sort((a,b)=>Number(['Source absent','Source changed'].includes(b.review))-Number(['Source absent','Source changed'].includes(a.review)) || Math.abs(b.difference??0)-Math.abs(a.difference??0));
+}
+function guideOpenState(row){return ['Open','Investigating','Source changed','Source absent'].includes(row.review);}
+function guideRows(items){
+  const q=guideSearch.trim().toLowerCase();
+  return items.filter(r=>(guideFilter==='All'||(guideFilter==='Open'?guideOpenState(r):r.review===guideFilter))&&(guideControl==='All'||String(r.control)===guideControl)&&(!q||[r.invoice,r.gstin,r.status,r.controlName,r.review].join(' ').toLowerCase().includes(q)));
+}
+function guideSet(key,value){
+  if(key==='filter')guideFilter=value;
+  if(key==='control')guideControl=value;
+  if(key==='search')guideSearch=value;
+  guideOffset=0;render();
+}
+function guideJump(control,identity){
+  vrGST=db.active;vrOpen(Number(control),identity);
+  document.getElementById('vr-review-form')?.scrollIntoView({block:'start'});
+}
+function guideDownload(){
+  if(!p()||!window.XLSX)return;
+  const book=XLSX.utils.book_new(),items=guideRows(guideCollect());
+  const data=items.map(({control,identity,key,orphan,...r})=>r);
+  const queue=XLSX.utils.json_to_sheet(data,{header:['controlName','invoice','gstin','date','status','review','difference','occurrences','action']});
+  queue['!cols']=[{wch:38},{wch:24},{wch:20},{wch:14},{wch:28},{wch:30},{wch:18},{wch:14},{wch:75}];
+  XLSX.utils.book_append_sheet(book,queue,'Exception queue');
+  XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(sourceSummary()),'Source coverage');
+  XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(analyseProject()),'Review findings');
+  XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet([{GSTIN:db.active,FY:'2025-26',Generated:new Date().toISOString(),Note:'Working review only. Exceptions may overlap across controls; do not sum them as tax payable.'}]),'Read me');
+  XLSX.writeFile(book,'GST-Guided-Review-'+db.active+'.xlsx');
+}
+function guidePanel(){
+  if(!p())return sheetPanel('Guided review','<p>Select or create a GSTIN workspace first.</p>'+workflowButton('Start workspace',"go('Dashboard')"));
+  const items=guideCollect(),open=items.filter(guideOpenState),stale=items.filter(r=>['Source changed','Source absent'].includes(r.review));
+  const coverage=sourceSummary(),critical=coverage.filter(r=>['Sales','Purchase','GSTR1','GSTR2B','GSTR3B','ITC claims','Trial balance'].includes(r.source)&&!r.records);
+  const findings=analyseProject(),filtered=guideRows(items),count=Math.max(1,Math.ceil(filtered.length/50));guideOffset=Math.min(guideOffset,count-1);
+  const steps=[['1. Import','Data Upload','Upload books and portal files'],['2. Compare','Monthly reconciliation','Review monthly tax and ITC'],['3. Resolve',resolutionPage,'Review invoice exceptions'],['4. Review','Compliance review','Check audit and compliance'],['5. Draft','GSTR-9','Review annual return'],['6. Reconcile','GSTR-9C','Review reconciliation statement'],['7. Export','Export centre','Download reviewed workings']];
+  const buttons=steps.map(([label,target,desc])=>'<button class="guide-step" data-target="'+esc(target)+'" onclick="go(this.dataset.target)"><strong>'+esc(label)+'</strong><span>'+esc(desc)+'</span></button>').join('');
+  const selector='<div class="toolbar"><label>Review status <select onchange="guideSet(\'filter\',this.value)">'+['Open','All','Investigating','Source changed','Source absent','Reviewed · no draft change','Applied','Matched'].map(v=>'<option'+(v===guideFilter?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label>Control <select onchange="guideSet(\'control\',this.value)"><option value="All">All controls</option>'+reconciliationSpecs.map((spec,i)=>spec[3]==='invoice'?'<option value="'+i+'"'+(String(i)===guideControl?' selected':'')+'>'+esc(spec[0])+'</option>':'').join('')+'</select></label><form class="toolbar" onsubmit="event.preventDefault();guideSet(\'search\',this.elements.q.value)"><input name="q" aria-label="Search exception queue" value="'+esc(guideSearch)+'" placeholder="Invoice / GSTIN / exception"><button>Search</button></form><button onclick="guideDownload()">Export filtered queue</button></div>';
+  const queue=workspaceTable(filtered.slice(guideOffset*50,(guideOffset+1)*50),[column('controlName','Reconciliation'),column('invoice','Invoice'),column('gstin','GSTIN'),column('date','Date'),column('status','Exception'),column('review','Review status'),column('difference','GST difference',true),column('occurrences','Occurrences'),column('action','Suggested check')],'No exceptions for these filters.',r=>r.orphan?'<button onclick="go(resolutionPage)">Saved register</button>':'<button data-control="'+r.control+'" data-identity="'+esc(r.identity)+'" onclick="guideJump(this.dataset.control,this.dataset.identity)">Review</button>');
+  return '<div class="studio-hero"><div><span class="studio-fy">FY 2025–26</span><h2>Guided annual return review</h2><p>Follow the preparation stages and prioritise evidence, unresolved documents and changed sources. This is a review aid, not filing certification.</p></div></div>'+
+    sheetPanel('Preparation stages','<div class="guide-steps">'+buttons+'</div>')+
+    sheetPanel('Readiness indicators',metrics([['Sources with no records',critical.length],['Open control exceptions',open.length],['Changed / absent source',stale.length],['Review findings',findings.length]])+
+    (critical.length||open.length||findings.length?'<div class="warn">Review outstanding evidence and differences before finalising drafts. Nil returns, quarterly filings and non-applicable registers require confirmation, not automatic classification as missing.</div>':'<p>No outstanding items detected by these checks. Independent verification is still required.</p>')+
+    '<p>Exception counts are control-document identities, not unique invoices or tax payable. Source changes may invalidate an earlier approval.</p>')+
+    sheetPanel('Source checklist',workspaceTable(coverage,[column('source','Source'),column('records','Records'),column('periods','Periods'),column('coverage','Coverage')]))+
+    sheetPanel('Priority exception queue',selector+queue+'<div class="toolbar"><button '+(guideOffset?'':'disabled ')+'onclick="guideOffset--;render()">Previous</button><span>Page '+(guideOffset+1)+' of '+count+' · '+filtered.length+' items</span><button '+(guideOffset+1<count?'':'disabled ')+'onclick="guideOffset++;render()">Next</button></div>','Changed and absent sources first; then largest absolute GST difference. Do not add differences across controls.')+
+    sheetPanel('Additional reconciliation findings',workspaceTable(findings,[column('priority','Priority'),column('area','Area'),column('detail','Finding'),column('action','Suggested action')],'No findings from the current checks.'));
+}
+const renderBeforeGuide=render;
+let guideGST='';
+render=function(){
+  if(guideGST!==db.active){guideGST=db.active;guideFilter='Open';guideControl='All';guideSearch='';guideOffset=0;}
+  if(page===guidePage){
+    renderWorkspaceNavigation();renderRegistrationSelectors();
+    try{$('view').innerHTML=guidePanel();}catch(error){$('view').innerHTML=sheetPanel('Guided review','<p>Unable to complete this review: '+esc(error.message)+'</p>'+workflowButton('Return to dashboard',"go('Dashboard')"));}
+    return;
+  }
+  renderBeforeGuide();
+  if(['Dashboard','GSTR-9','GSTR-9C','Export centre',resolutionPage].includes(page)&&p())$('view').insertAdjacentHTML('afterbegin','<div class="toolbar"><button class="primary" onclick="go(guidePage)">Guided review and exception queue</button></div>');
+};
+studioStyles.textContent+='.guide-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.guide-step{text-align:left;display:grid;gap:5px;padding:12px;white-space:normal;min-height:68px}.guide-step span{font-size:12px;font-weight:400}.guide-step:focus-visible{outline:3px solid #2563eb;outline-offset:2px}@media(max-width:480px){.guide-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.guide-step{min-width:0}.guide-step span{overflow-wrap:anywhere}}';
+
 startStudio();
 </script>
 <!-- Third-party license notices
