@@ -4690,6 +4690,48 @@ studioStyles.textContent+=`
 .ux-dashboard{margin:14px 0}.ux-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.ux-head h3,.ux-dashboard h3{margin-top:0}.ux-mode{display:flex;gap:4px;flex-wrap:wrap}.ux-mode button[aria-pressed=true]{background:#174f90;color:#fff;border-color:#174f90}.ux-next{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;background:#eef5ff;color:#163d68;border-radius:8px;margin:12px 0}.ux-next span{flex:1 1 220px}.ux-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}.ux-stages>div,.ux-annual>div{border:1px solid #d7e0eb;border-radius:9px;padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}.ux-stages p{margin:0;flex:1}.ux-number{display:inline-grid;place-items:center;width:28px;height:28px;background:#e8f0fa;color:#174f90;border-radius:50%;font-weight:700}.ux-progress{width:100%;accent-color:#176c49;height:12px}.ux-matrix{width:100%;min-width:650px}.ux-matrix td{text-align:center}.ux-period{min-width:42px;max-width:100%;white-space:normal;font-size:12px}.ux-present{background:#edf7ef;color:#164a2b}.ux-absent{background:#fff6e7;color:#785414}.ux-annual{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin-top:12px}.ux-dashboard button:focus-visible{outline:2px solid #1769e0;outline-offset:2px}@media(max-width:550px){.ux-head{display:block}.ux-mode{margin-bottom:10px}.ux-next{align-items:flex-start}.ux-stages{grid-template-columns:1fr 1fr}.ux-stages button{max-width:100%;white-space:normal}}@media(max-width:390px){.ux-stages{grid-template-columns:1fr}}@media print{.ux-dashboard{display:none!important}}
 `;
 
+
+/* Phase 1B: actionable source evidence checklist; no changes to stored data or tax computations. */
+function uxSourceReview(project, periods, sourceList) {
+  return sourceList.map(([source,label])=>{
+    const items=Array.isArray(project?.rows?.[source])?project.rows[source]:[];
+    const counts=new Map(periods.map(period=>[period,0]));
+    let other=0;
+    for(const row of items){if(counts.has(row?.period))counts.set(row.period,counts.get(row.period)+1);else other++;}
+    const missing=periods.filter(period=>counts.get(period)===0);
+    return {source,label,records:items.length,observed:periods.length-missing.length,missing,other};
+  });
+}
+let uxGapFilter='all';
+function uxSetGapFilter(value){
+  if(!['all','gaps'].includes(value)||importInProgress||workflowBusy||window.studioClearing)return;
+  uxGapFilter=value;render();$('ux-gap-filter')?.focus();
+}
+function uxDownloadSourceReview(){
+  if(!p()||importInProgress||workflowBusy||window.studioClearing)return;
+  const review=uxSourceReview(p(),months,uxSources);
+  const data=review.map(r=>({'Source':r.label,'Imported records':r.records,'FY months with records':r.observed,'FY months without records':r.missing.join('; '),'Records outside FY or without period':r.other,'Review status':'Record presence only; confirm completeness, nil and quarterly periods'}));
+  dl('GST-source-evidence-FY2025-26.csv',csv(data,['Source','Imported records','FY months with records','FY months without records','Records outside FY or without period','Review status']),'text/csv;charset=utf-8');
+}
+function uxSourceReviewPanel(){
+  const project=p();
+  if(!project)return '';
+  const review=uxSourceReview(project,months,uxSources);
+  const shown=review.filter(r=>uxGapFilter==='all'||r.missing.length||r.other);
+  const supplementary=[['ITC reversals','ITC reversal evidence'],['RCM','Reverse charge register'],['Payments','Tax payment details'],['Refunds','Refund and demand evidence'],['HSN','HSN summary']];
+  const open=(source)=>'<button type="button" data-source="'+esc(source)+'" onclick="uxOpenRegister(this.dataset.source)">Open register</button>';
+  return '<section class="panel ux-dashboard ux-review" aria-label="Source review checklist"><h3>Source review checklist</h3><p class="muted">Identify where to investigate missing source records before preparing the annual return. Months without records may represent nil activity, quarterly reporting or missing inputs. Records outside this financial year may be valid cross-year adjustments; do not delete them based on this checklist.</p><div class="toolbar"><label for="ux-gap-filter">Show sources</label><select id="ux-gap-filter" onchange="uxSetGapFilter(this.value)"><option value="all" '+(uxGapFilter==='all'?'selected':'')+'>All monthly sources</option><option value="gaps" '+(uxGapFilter==='gaps'?'selected':'')+'>Sources needing period review</option></select><button type="button" onclick="uxDownloadSourceReview()">Download evidence checklist (CSV)</button></div><div class="ux-review-grid">'+(shown.length?shown.map(r=>'<article><strong>'+esc(r.label)+'</strong><span>'+fmt(r.records)+' imported records · '+r.observed+' / '+months.length+' FY months represented</span><span><strong>Months without records:</strong> '+esc(r.missing.join(', ')||'None')+'</span><span><strong>Outside FY / no period:</strong> '+fmt(r.other)+'</span>'+open(r.source)+'</article>').join(''):'<p>No period gaps identified by this check. Completeness still requires review.</p>')+'</div><details><summary>Other source registers (as applicable)</summary><p class="muted">Review applicability and source evidence; zero records alone does not indicate an error.</p><div class="ux-review-grid">'+supplementary.map(([source,label])=>'<article><strong>'+esc(label)+'</strong><span>'+fmt((project.rows?.[source]||[]).length)+' imported records</span>'+open(source)+'</article>').join('')+'</div></details></section>';
+}
+studioStyles.textContent+='.ux-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px;margin:12px 0}.ux-review-grid article{border:1px solid #d7e0eb;border-radius:9px;padding:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;overflow-wrap:anywhere}.ux-review-grid article button{margin-top:auto}.ux-review details summary{cursor:pointer;font-weight:600}.ux-review .toolbar{flex-wrap:wrap}.ux-review select{max-width:100%}';
+const uxReviewPreviousRender=render;
+render=function(){
+  uxReviewPreviousRender();
+  if(page==='Dashboard'&&p()){
+    const view=$('view'),panels=view.querySelectorAll('.ux-dashboard');
+    if(panels.length)panels[panels.length-1].insertAdjacentHTML('afterend',uxSourceReviewPanel());
+  }
+};
+
 startStudio();
 </script>
 <!-- Third-party license notices
