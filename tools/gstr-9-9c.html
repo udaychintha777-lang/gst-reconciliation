@@ -5049,6 +5049,133 @@ render=function(){partyInvalidate();return partyPreviousRender();};
 const partyPreviousSave=save;
 save=function(){partyInvalidate();return partyPreviousSave();};
 
+/* Three-way ITC review uses source evidence and leaves annual draft values editable. */
+const threeWayPage='Three-way ITC';
+const threeWayRegisters=['Purchase','GSTR2B','ITC claims'];
+const threeWayLabels=['Purchase register','GSTR-2B','ITC Claimed Register'];
+const threeWayPeriods=[bookingPeriod,row=>row.period,claimReturnPeriod];
+pages.splice(pages.indexOf(resolutionPage),0,threeWayPage);
+let threeWayFilter='',threeWayQuery='',threeWayPageIndex=0,threeWayGST='';
+
+function threeWayReview(sourceRows,coverage,selectedPeriods) {
+  const documents=new Map();
+  const selected=new Set(selectedPeriods);
+  sourceRows.forEach((records,source)=>records.forEach((row,index)=>{
+    if(row.kind==='SUMMARY') return;
+    const valid=Boolean(partyGstin(row.gstin) && String(row.invoice||'').trim() && validatedCrossYearDate(row.date));
+    const key=valid?vrIdentity(row):source+':'+index;
+    if(!documents.has(key)) documents.set(key,{key,valid,row,groups:[[],[],[]]});
+    documents.get(key).groups[source].push(row);
+  }));
+  return [...documents.values()].filter(({groups})=>groups.some((group,i)=>group.some(row=>selected.has(threeWayPeriods[i](row))))).map(document=>{
+    const {groups,valid}=document;
+    const flags=[];
+    const periods=groups.map((group,i)=>[...new Set(group.map(threeWayPeriods[i]).filter(Boolean))]);
+    if(!valid) flags.push('Incomplete invoice identity');
+    groups.forEach((group,i)=>{
+      if(!group.length) flags.push(i===2&&!coverage[i]?'Claim data unavailable':
+        (coverage[i]?'Missing from ':'Source unavailable: ')+threeWayLabels[i]);
+      if(group.length>1) flags.push(i===2?'Repeated claim entries':'Multiple rows in '+threeWayLabels[i]);
+    });
+    const singles=groups.filter(group=>group.length===1).map(group=>group[0]);
+    if(singles.length>1 && heads.some(head=>singles.some(row=>Math.abs(n(row[head])-n(singles[0][head]))>1))) flags.push('Tax-head difference');
+    if(groups.some((group,i)=>group.some(row=>!threeWayPeriods[i](row)))) flags.push('Source month unavailable');
+    if(new Set(periods.flat()).size>1) flags.push('Timing difference');
+    return {...document,periods,flags,status:flags.join(' · ')||'Matched'};
+  });
+}
+
+function threeWayData() {
+  const periods=appliedPeriodScope('reconciliation');
+  const sources=threeWayRegisters.map(rows);
+  const coverage=sources.map(records=>records.some(row=>row.kind!=='SUMMARY'));
+  const documents=threeWayReview(sources,coverage,periods);
+  const query=threeWayQuery.trim().toLowerCase();
+  const filtered=documents.filter(item=>(!threeWayFilter||item.flags.includes(threeWayFilter)||
+    threeWayFilter==='Matched'&&!item.flags.length) &&
+    (!query||[item.row.invoice,item.row.gstin,...item.groups.flat().map(partySourceName),partyNameFor(item.row)].join(' ').toLowerCase().includes(query)));
+  return {periods,documents,filtered};
+}
+
+function threeWayParty(item) {
+  const names=[...new Map(item.groups.flat().map(partySourceName).filter(Boolean).map(name=>[name.toLowerCase(),name])).values()];
+  return names.length>1?names.join(' / ')+' (verify name)':names[0]||partyNameFor(item.row);
+}
+
+function threeWayResolutionLinks() {
+  const links=new Map();
+  for(const control of [1,3,5]) for(const row of reconcileControl(control)){
+    if(row.status==='Matched') continue;
+    const identity=vrIdentity(row);
+    if(!links.has(identity)) links.set(identity,[]);
+    links.get(identity).push(control);
+  }
+  return links;
+}
+
+function threeWayExport() {
+  if(!window.XLSX) return alert('Excel library unavailable');
+  const {periods,filtered}=threeWayData(), workbook=XLSX.utils.book_new();
+  const summary=filtered.map(item=>({
+    Invoice:item.row.invoice,GSTIN:item.row.gstin,'Supplier name':threeWayParty(item),Date:item.row.date,Type:item.row.kind,Status:item.status,
+    ...Object.fromEntries(item.groups.flatMap((group,i)=>[
+      [threeWayLabels[i]+' months',item.periods[i].join(', ')],[threeWayLabels[i]+' entries',group.length],
+      ...heads.map(head=>[threeWayLabels[i]+' '+head.toUpperCase(),group.length===1?group[0][head]??null:null])
+    ]))
+  }));
+  const evidence=filtered.flatMap(item=>item.groups.flatMap((group,i)=>group.map(row=>({
+    Source:threeWayLabels[i],Invoice:row.invoice,GSTIN:row.gstin,'Supplier name':partyNameFor(row),Date:row.date,Type:row.kind,
+    Month:threeWayPeriods[i](row),...Object.fromEntries(heads.map(head=>[head.toUpperCase(),row[head]??null])),'Source file':row.source||''
+  }))));
+  for(const [name,data] of [['Invoice comparison',summary],['Source entries',evidence],['Monthly claims vs 3B',reconciliationReportData(13,periods).table]]) {
+    XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(data),name);
+  }
+  XLSX.writeFile(workbook,'GST-Three-Way-ITC-Review.xlsx');
+}
+
+function threeWayPanel() {
+  if(!p()) return sheetPanel(threeWayPage,'Select or create a GSTIN first.');
+  if(threeWayGST!==db.active){threeWayGST=db.active;threeWayPageIndex=0;threeWayFilter='';threeWayQuery='';}
+  const {periods,documents,filtered}=threeWayData();
+  const pageCount=Math.max(1,Math.ceil(filtered.length/50));
+  threeWayPageIndex=Math.min(threeWayPageIndex,pageCount-1);
+  const links=filtered.length?threeWayResolutionLinks():new Map();
+  const statuses=['Matched',...new Set(documents.flatMap(item=>item.flags))];
+  const toolbar='<form class="toolbar" onsubmit="event.preventDefault();threeWayQuery=this.elements.query.value;threeWayPageIndex=0;render()">'+
+    '<label>Invoice, GSTIN or supplier <input name="query" value="'+esc(threeWayQuery)+'"></label><button>Search</button>'+
+    '<label>Exception <select onchange="threeWayFilter=this.value;threeWayPageIndex=0;render()"><option value="">All invoices</option>'+
+    statuses.map(status=>'<option '+(status===threeWayFilter?'selected ':'')+'value="'+esc(status)+'">'+esc(status)+'</option>').join('')+'</select></label>'+
+    '<button type="button" onclick="threeWayExport()" '+(filtered.length?'':'disabled')+'>Download Excel</button></form>';
+  const pageItems=filtered.slice(threeWayPageIndex*50,(threeWayPageIndex+1)*50).map(item=>({
+    ...item.row,partyName:threeWayParty(item),status:item.status,key:item.key,
+    ...Object.fromEntries(item.groups.map((group,i)=>['source'+i,group.length?group.map(row=>
+      [threeWayPeriods[i](row)||'Month unavailable',...heads.map(head=>head.toUpperCase()+' '+money(row[head]))].join(' · ')).join(' / '):'—']))
+  }));
+  const table=workspaceTable(pageItems,[column('invoice','Invoice'),column('gstin','Supplier GSTIN'),column('date','Invoice date'),
+    column('kind','Type'),...threeWayLabels.map((label,i)=>column('source'+i,label)),column('status','Review status')],
+    'No invoice records match this view.',item=>(links.get(item.key)||[]).map(control=>
+      '<button data-control="'+control+'" data-identity="'+esc(item.key)+'" onclick="vrOpen(Number(this.dataset.control),this.dataset.identity)">'+
+      esc(reconciliationSpecs[control][0])+'</button>').join(''));
+  const nav='<div class="toolbar"><button '+(threeWayPageIndex?'':'disabled ')+'onclick="threeWayPageIndex--;render()">Previous</button>'+
+    '<span>Page '+(threeWayPageIndex+1)+' of '+pageCount+'</span><button '+(threeWayPageIndex+1<pageCount?'':'disabled ')+'onclick="threeWayPageIndex++;render()">Next</button></div>';
+  const monthly=reconcileControl(13,periods).filter(row=>heads.includes(row.head)).map(row=>({...row,group:monthLabel(row.group),head:fieldLabels[row.head]}));
+  return sheetPanel('Purchase register vs GSTR-2B vs ITC claims',periodPicker('reconciliation')+toolbar+
+    metrics([['Documents in scope',documents.length],['With review flags',documents.filter(item=>item.flags.length).length],['Showing',filtered.length]])+table+nav,
+    'Documents match by GSTIN, type, number and date. The selected months include an invoice if any source falls in scope. Multiple rows need review for split entries or duplicates. A missing row reflects uploaded data.')+
+    sheetPanel('Monthly gross claims vs filed GSTR-3B Table 4A',workspaceTable(monthly,[column('group','Claim month'),column('head','Tax head'),
+      column('books','Claimed Register',true),column('comparison','Filed GSTR-3B',true),column('difference','Difference',true),column('status','Source coverage')]),
+      'GSTR-3B amounts are compared at month level. Tax-head tolerance for the invoice comparison is ₹1.');
+}
+
+const renderBeforeThreeWay=render;
+render=function(){
+  if(page!==threeWayPage) return renderBeforeThreeWay();
+  partyInvalidate();
+  renderWorkspaceNavigation();
+  renderRegistrationSelectors();
+  $('view').innerHTML='<h2>Three-way ITC reconciliation</h2>'+threeWayPanel();
+};
+
 startStudio();
 </script>
 <!-- Third-party license notices
