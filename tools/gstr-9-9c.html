@@ -417,7 +417,7 @@ function annualCMatrix(project = p(), annual = annual9Matrix(project),trace=null
     return value;
   };
   return [...definitions].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([id,label]) => ({id,label,value:result(id),
-    reason:project.manual['reason:' + id] || '',
+    reason:id==='13'?[project.manual['reason:13'],guidedItcReason(project,['12D','12E','12F'].map(result))].filter(Boolean).join('\n'):project.manual['reason:' + id] || '',
     basis:annualCRules[id] || evidence.get(id) || (['5Q','7F','12E','14S'].includes(id) ? 'Linked annual return or reviewed input' : 'Evidence required')}));
 }
 function annualPayments(project = p()) {
@@ -1476,7 +1476,8 @@ function annualCPanel() {
   const narrative=['6','8','10','13','15'].includes(id);
   const rows=annualCMatrix().filter(row=>narrative?row.id===id:row.id.match(/^\d+/)?.[0]===id && row.id!==id);
   const body=rows.map(row=>'<tr><td><strong>'+esc(row.id)+'</strong></td><td>'+esc(row.label)+'</td>'+
-    (narrative?'<td>'+reviewInput('reason:'+row.id,row.reason,'text')+'</td>':
+    (narrative?'<td>'+reviewInput('reason:'+row.id,p().manual['reason:'+row.id]||'','text')+
+      (row.id==='13'&&row.reason!==(p().manual['reason:13']||'')?'<p><strong>Combined draft explanation</strong></p><pre style="white-space:pre-wrap">'+esc(row.reason)+'</pre>':'')+'</td>':
       '<td class="number">'+money(row.value)+draftWorkingButton('9C',row.id,'value')+'</td><td>'+esc(row.basis)+'</td><td>'+
       (annualCRules[row.id] || row.id==='5G'?'—':reviewInput(row.id,p().manual[row.id]))+'</td>')+'</tr>').join('');
   const table='<div class="scroll workspace-scroll"><table class="workspace-table"><thead><tr><th>Row</th>'+
@@ -3519,7 +3520,9 @@ function addFormTraceSheets(book,schedules,project,model) {
     if (['9','11','14','16'].includes(row.id)) continue;
     const narrative=['6','8','10','13','15'].includes(row.id);
     add('9C','GSTR9C working',row.id,row.label,narrative?'Reason':/^14[A-T]$/.test(row.id)?'Eligible ITC':'',[[narrative?'reason':'value','value']],
-      ()=>narrative?{kind:'Reviewed input',manualKey:'reason:'+row.id}:model.statementTrace.get(row.id+'|value'));
+      ()=>narrative?(row.id==='13'&&row.reason!==(project.manual['reason:13']||'')?
+        {kind:'Approved evidence explanation',manualKey:'reason:13',note:'See the Invoice resolutions worksheet for the approved invoice evidence.'}:
+        {kind:'Reviewed input',manualKey:'reason:'+row.id}):model.statementTrace.get(row.id+'|value'));
   }
   for (const [sheet,records] of [['GSTR9C rates',model.rates],['GSTR9C table 11',allData.get('GSTR9C table 11')],
     ['GSTR9C table 16',allData.get('GSTR9C table 16')],['GSTR9C part V',allData.get('GSTR9C part V')]]) {
@@ -4511,6 +4514,7 @@ function vrReadRequests(form) {
 }
 function vrSave(event,approve=false) {
   event.preventDefault();
+  if(vrControl===guidedItcControl) return alert('Use the guided ITC evidence review for this comparison.');
   try {
     if(importInProgress||workflowBusy||window.studioClearing) throw Error('Finish the current workspace operation first.');
     const row=vrCurrent(); if(!row)throw Error('Document no longer available. Refresh the reconciliation.');
@@ -4568,13 +4572,103 @@ function vrUndo(key) {
     save();render();
   }catch(error){alert(error.message);}
 }
+/* Evidence-backed FY 2025–26 review of domestic ITC claim comparisons. */
+const guidedItcControl=3;
+function guidedItcEvidenceIndex(project) {
+  const index=new Map();
+  for(const [source,register] of ['ITC claims','GSTR2B','Purchase'].entries()) {
+    for(const row of project.rows[register]||[]) {
+      const key=vrIdentity(row);
+      if(!index.has(key)) index.set(key,[[],[],[]]);
+      index.get(key)[source].push(row);
+    }
+  }
+  return index;
+}
+function guidedItcSnapshot(groups,totals) {
+  if(groups?.length!==3||groups.some(group=>group.length!==1)) return '';
+  const [claim,portal]=groups.map(group=>group[0]);
+  const supported=claim.kind==='INV'&&portal.kind==='INV'&&claim.category==='6B'&&portal.category==='domestic'&&
+    fy({date:validatedCrossYearDate(claim.originalDate||claim.date)})&&months.includes(claimReturnPeriod(claim))&&
+    !/reclaim/i.test(claim.claimNature||'')&&partyGstin(claim.gstin);
+  if(!supported||!totals.every(Number.isFinite)||totals[2]===0) return '';
+  return JSON.stringify([totals,...groups.flat().map(row=>[
+    vrIdentity(row),row.period,row.return3BPeriod,row.category,row.originalDate,row.filingDate,row.eligibility,
+    row.claimNature,row.source,row.originalInvoice,row.bookedPeriod,...heads.map(head=>row[head]??null)
+  ])]);
+}
+function guidedItcReason(project,totals) {
+  const reviews=(project.invoiceResolutions||[]).filter(record=>record.guidedItc?.snapshot&&record.status==='Reviewed · no draft change');
+  if(!reviews.length) return '';
+  const index=guidedItcEvidenceIndex(project);
+  return reviews.filter(record=>guidedItcSnapshot(index.get(record.identity),totals)===record.guidedItc.snapshot)
+    .map(record=>'Invoice '+record.invoice+' ('+record.gstin+'): '+record.notes).join('\n');
+}
+function guidedItcTotals(annual) {
+  return ['12D','12E','12F'].map(id=>annual.find(line=>line.id===id)?.value??null);
+}
+function guidedItcContext(row) {
+  const project=p(),identity=vrIdentity(row);
+  const totals=guidedItcTotals(annualCMatrix(project));
+  const snapshot=guidedItcSnapshot(guidedItcEvidenceIndex(project).get(identity),totals);
+  const blocked=['Duplicate / ambiguous','Missing key','Formatting review'].includes(row.status);
+  return {totals,snapshot:blocked?'':snapshot};
+}
+function saveGuidedItcReview(event,approve) {
+  event.preventDefault();
+  try {
+    if(importInProgress||workflowBusy||window.studioClearing||vrControl!==guidedItcControl) throw Error('Finish the current workspace operation and reopen this invoice.');
+    const row=vrCurrent();
+    const form=$('guided-itc-form');
+    if(!row||form.dataset.fingerprint!==vrFingerprint(row)) throw Error('The comparison changed. Reopen this invoice.');
+    const context=guidedItcContext(row), old=vrFind(vrControl,row);
+    if(old?.status==='Applied') throw Error('Undo the earlier draft adjustment before recording this review.');
+    const data=new FormData(form),notes=String(data.get('notes')||'').trim(),evidence=String(data.get('evidence')||'').trim();
+    if(!notes||!evidence) throw Error('Enter the facts and the supporting evidence reference.');
+    if(approve&&(!context.snapshot||form.dataset.snapshot!==context.snapshot||data.get('verified')!=='on')) {
+      throw Error('Verify the filed claim, eligibility and linkage to the current Table 12F difference before approving the explanation.');
+    }
+    const outcome=approve?'Approved Table 13 explanation':'Investigating filed ITC claim';
+    const record={key:vrKey(vrControl,row),identity:vrIdentity(row),control:vrControl,invoice:row.invoice,gstin:row.gstin,
+      partyName:partyNameFor(row),date:row.date,kind:row.kind,exception:row.status,fingerprint:vrFingerprint(row),
+      status:approve?'Reviewed · no draft change':'Investigating',treatment:outcome,notes,evidence,changes:[],
+      guidedItc:approve?{snapshot:context.snapshot}:null,time:new Date().toISOString(),sourceAmounts:vrAmounts(row)};
+    const ledger=vrLedger();
+    if(old) ledger.splice(ledger.indexOf(old),1);
+    ledger.push(record);
+    p().audit.push({time:record.time,action:outcome+' · '+row.invoice,old:old?.treatment||'',new:evidence});
+    save();render();
+  } catch(error) {alert(error.message);}
+}
+function guidedItcReviewPanel(row,record,header) {
+  const context=guidedItcContext(row);
+  const active=Boolean(record?.guidedItc?.snapshot&&record.guidedItc.snapshot===context.snapshot);
+  const status=record?.guidedItc?(active?'Included in GSTR-9C Table 13':'Evidence changed · re-review required'):'Evidence review pending';
+  return sheetPanel('Review filed ITC claim',header+'<p><strong>'+status+'</strong></p>'+
+    '<p>Verify the filed GSTR-3B claim, invoice identity and eligibility under Sections 16 and 17. Check the claim period, reversals and source records before treating the difference as excess credit.</p>'+
+    '<p>If excess or ineligible ITC is established, assess the applicable correction separately. Check electronic credit ledger utilisation for interest under Section 50(3) and Rule 88B. If the portal issued DRC-01C, review the notice and respond through its prescribed workflow.</p>'+
+    metrics(['12D · Book ITC','12E · Annual return ITC','12F · Difference (E less D)'].map((label,i)=>[label,money(context.totals[i])]))+
+    '<form id="guided-itc-form" class="registration-fields" data-fingerprint="'+esc(vrFingerprint(row))+
+    '" data-snapshot="'+esc(context.snapshot)+'" onsubmit="saveGuidedItcReview(event,false)">'+
+    '<label>Factual explanation<textarea name="notes" required maxlength="350" oninput="const preview=this.form.querySelector(\'[data-guided-itc-preview]\');if(preview)preview.textContent=this.value">'+esc(record?.notes||'')+'</textarea></label>'+
+    '<label>Evidence reference<input name="evidence" required maxlength="500" value="'+esc(record?.evidence||'')+'"></label>'+
+    (context.snapshot?'<label><input type="checkbox" name="verified"> I verified the filed claim, eligibility and how these facts explain part or all of the current Table 12F difference. I will use this explanation where GSTR-9C applies.</label>'+
+      '<p>Table 13 preview: '+esc('Invoice '+row.invoice+' ('+row.gstin+'): ')+'<span data-guided-itc-preview>'+esc(record?.notes||'')+'</span></p>':
+      '<p>Table 13 approval requires a unique match across the claim, GSTR-2B and purchase records and a measurable, non-zero Table 12F difference.</p>')+
+    '<div class="toolbar"><button type="submit">Save investigation</button>'+
+    (context.snapshot?'<button type="button" class="primary" onclick="saveGuidedItcReview(event,true)">Approve Table 13 explanation</button>':'')+'</div></form>',
+    'Approved explanations flow to the draft narrative while the supporting evidence and Table 12 values still match. Claim, reversal and payment amounts are reviewed through their applicable procedures.');
+}
+
 function vrReviewPanel(row) {
   if(!row)return sheetPanel('Review invoice','<p>Select an exception to review its source values and suggested treatment.</p>');
   const record=vrFind(vrControl,row),suggestions=vrSuggestions(vrControl,row),state=vrState(row,record);
+  const guided=vrControl===guidedItcControl;
   const amounts=workspaceTable(vrAmounts(row),[column('head','Amount'),column('first',reconciliationSourceLabel(reconciliationSpecs[vrControl][1]),true),
     column('second',reconciliationSourceLabel(reconciliationSpecs[vrControl][2]),true),column('difference','Difference',true)]);
   const header='<p><strong>'+esc(row.invoice)+'</strong> · '+esc(row.gstin)+' · '+esc(partyNameFor(row)||'Name not available')+' · '+esc(row.date)+' · '+esc(row.kind)+' · '+esc(row.status)+
     '</p><p>Source periods: '+esc(row.booksPeriod||'—')+' / '+esc(row.comparisonPeriod||'—')+'</p>'+amounts+'<p><strong>Suggested check:</strong> '+esc(suggestions.base)+'</p>';
+  if(guided&&record?.status!=='Applied') return guidedItcReviewPanel(row,record,header);
   if(record?.status==='Applied')return sheetPanel('Approved invoice resolution',header+
     '<p><strong>'+esc(state)+'</strong> · '+esc(record.treatment)+' · '+esc(record.notes)+' · '+esc(record.evidence)+'</p>'+
     workspaceTable(record.changes.map(c=>({...c,before:c.before??c.previous,amount:c.delta})),[column('key','Draft cell'),column('before','Before'),column('amount','Adjustment',true),column('after','After')])+
@@ -4611,7 +4705,15 @@ function vrCentre() {
   if(!p())return sheetPanel('Variance resolution','Select or create a GSTIN first.');
   if(vrGST!==db.active){vrGST=db.active;vrSelection='';vrQuery='';vrPage=0;vrFilter='Open';}
   const all=vrCurrentRows(), ledger=vrLedger(),seen=new Set();
-  const items=all.filter(r=>{const k=vrIdentity(r);if(seen.has(k))return false;seen.add(k);return true;}).map(r=>({...r,review:vrState(r,vrFind(vrControl,r)),identity:vrIdentity(r)}));
+  const guided=vrControl===guidedItcControl&&ledger.some(record=>record.guidedItc?.snapshot);
+  const guidedTotals=guided?guidedItcTotals(annualCMatrix()):[];
+  const guidedIndex=guided?guidedItcEvidenceIndex(p()):null;
+  const items=all.filter(r=>{const k=vrIdentity(r);if(seen.has(k))return false;seen.add(k);return true;}).map(row=>{
+    const identity=vrIdentity(row),record=vrFind(vrControl,row);
+    const stale=guidedIndex&&record?.guidedItc?.snapshot&&
+      record.guidedItc.snapshot!==guidedItcSnapshot(guidedIndex.get(identity),guidedTotals);
+    return {...row,identity,review:stale?'Source changed':vrState(row,record)};
+  });
   const q=vrQuery.trim().toLowerCase(), filtered=items.filter(r=>(vrFilter==='All'||(vrFilter==='Open'?['Open','Investigating','Source changed'].includes(r.review):r.review===vrFilter))&&
     (!q||[r.invoice,r.gstin,partyNameFor(r),r.date,r.status].join(' ').toLowerCase().includes(q)));
   const count=Math.max(1,Math.ceil(filtered.length/50));vrPage=Math.min(vrPage,count-1);
