@@ -5241,6 +5241,145 @@ render=function(){
   $('view').innerHTML='<h2>Three-way ITC reconciliation</h2>'+threeWayPanel();
 };
 
+/* Annual-return ITC evidence and supplier requests for FY 2025–26. */
+const itcEvidencePage='ITC cut-off & evidence';
+const itcClaimDeadline='2026-11-30';
+const itcEvidenceStatuses=['Open','Waiting for evidence','Reviewed'];
+pages.splice(pages.indexOf(threeWayPage)+1,0,itcEvidencePage);
+let itcEvidenceSelection='',itcEvidenceSupplier='',itcEvidenceIndex=0,itcEvidenceGST='';
+
+function itcToday() {
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const part=type=>parts.find(item=>item.type===type).value;
+  return [part('year'),part('month'),part('day')].join('-');
+}
+function itcEvidenceCutoff(filed) {
+  const date=validatedCrossYearDate(filed);
+  return date && date<'2026-11-30'?date:itcClaimDeadline;
+}
+function itcEvidenceDecision(item,review,cutoff,closed,possibleReversal) {
+  const claims=item.groups[2];
+  if(possibleReversal||review.position==='reversal'||claims.some(row=>/reclaim/i.test(row.claimNature||''))) return 'Review re-availment separately';
+  if(claims.length||review.position==='claimed') {
+    const late=claims.some(row=>validatedCrossYearDate(row.filingDate)>cutoff);
+    return late?'Claim filed after cut-off · review claim nature':'Existing claim · review evidence';
+  }
+  if(review.position!=='unclaimed') return 'Verify filed claim history';
+  return closed?'Confirmed unclaimed · review as time-barred':'Claim window open · verify eligibility';
+}
+function itcEvidenceState() {
+  const project=p();
+  return project.itcEvidence || {filed:'',reviews:{}};
+}
+function itcEvidenceData(today=itcToday()) {
+  const state=itcEvidenceState();
+  const cutoff=itcEvidenceCutoff(state.filed);
+  const closed=Boolean(state.filed)||today>cutoff;
+  const sources=threeWayRegisters.map(rows);
+  const periods=[...new Set([...months,...sources.flatMap((records,i)=>records.map(threeWayPeriods[i])), ''])];
+  const reversals=new Set(rows('ITC reversals').filter(row=>partyGstin(row.gstin)).map(row=>
+    JSON.stringify([partyGstin(row.gstin),String(row.originalInvoice||row.invoice||'').trim().toUpperCase()])));
+  const items=threeWayReview(sources,sources.map(records=>records.some(row=>row.kind!=='SUMMARY')),periods)
+    .filter(item=>item.valid&&['INV','DN'].includes(item.row.kind||'INV')&&
+      fy({date:item.row.kind==='DN'?item.row.date:validatedCrossYearDate(item.row.originalDate)||item.row.date})&&
+      !item.groups.flat().some(row=>/^(6C|6D|6E|6F|6G|RCM|ISD|IMPG|IMPS)$/i.test(row.category||''))&&
+      (item.flags.length||Object.hasOwn(state.reviews,item.key)))
+    .map(item=>{
+      const review=state.reviews[item.key]||{};
+      const possibleReversal=reversals.has(JSON.stringify([partyGstin(item.row.gstin),String(item.row.invoice).trim().toUpperCase()]));
+      return {...item,review,cutoff,decision:itcEvidenceDecision(item,review,cutoff,closed,possibleReversal)};
+    });
+  return {state,cutoff,closed,items};
+}
+function saveItcEvidenceFiled(event) {
+  event.preventDefault();
+  const filed=event.currentTarget.elements.filed.value;
+  if(filed&&(filed<'2026-04-01'||filed>itcToday()||validatedCrossYearDate(filed)!==filed)) return alert('Enter the actual filing date for FY 2025–26.');
+  p().itcEvidence={...itcEvidenceState(),filed};
+  save();render();
+}
+function saveItcEvidenceReview(event) {
+  event.preventDefault();
+  if(!itcEvidenceData().items.some(item=>item.key===itcEvidenceSelection)) return alert('This invoice is unavailable. Reopen it from the register.');
+  const form=new FormData(event.currentTarget);
+  const review=Object.fromEntries(['position','status','owner','due','notes','request'].map(key=>[key,String(form.get(key)||'').trim()]));
+  if(!itcEvidenceStatuses.includes(review.status)||!['','unclaimed','claimed','reversal'].includes(review.position)) return;
+  p().itcEvidence={...itcEvidenceState(),reviews:{...itcEvidenceState().reviews,[itcEvidenceSelection]:review}};
+  save();render();
+}
+function itcEvidenceVisible(items) {
+  return items.filter(item=>!itcEvidenceSupplier||partyGstin(item.row.gstin)===itcEvidenceSupplier);
+}
+function itcEvidenceExport(supplierOnly=false) {
+  if(!window.XLSX) return alert('Excel library unavailable');
+  if(supplierOnly&&!itcEvidenceSupplier) return alert('Select one supplier GSTIN for the supplier request file.');
+  const items=itcEvidenceVisible(itcEvidenceData().items);
+  const base=item=>({GSTIN:item.row.gstin,'Supplier name':threeWayParty(item),Invoice:item.row.invoice,
+    'Invoice date':item.row.date,Type:item.row.kind||'INV'});
+  const data=supplierOnly?items.filter(item=>item.review.request&&item.review.status!=='Reviewed'&&
+    !item.decision.includes('time-barred')).map(item=>({...base(item),'Clarification requested':item.review.request,'Response requested by':item.review.due||''})):
+    items.map(item=>({...base(item),'ITC cut-off':item.cutoff,Decision:item.decision,Exceptions:item.status,
+      'Claim filing dates':item.groups[2].map(row=>validatedCrossYearDate(row.filingDate)).filter(Boolean).join(', '),
+      'Review status':item.review.status||'Open',Owner:item.review.owner||'',Due:item.review.due||'',
+      'Internal evidence / notes':item.review.notes||'','Supplier request':item.review.request||'',
+      ...Object.fromEntries(item.groups.flatMap((group,i)=>[[threeWayLabels[i]+' months',item.periods[i].join(', ')],
+        ...heads.map(head=>[threeWayLabels[i]+' '+head.toUpperCase(),group.length===1?group[0][head]??null:null])]))}));
+  if(!data.length) return alert('No matching entries to export.');
+  const workbook=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(data),supplierOnly?'Supplier requests':'ITC evidence');
+  XLSX.writeFile(workbook,supplierOnly?'GST-Supplier-Requests-'+itcEvidenceSupplier+'.xlsx':'GST-ITC-Cutoff-Evidence.xlsx');
+}
+function itcEvidenceForm(item) {
+  if(!item) return '';
+  const review=item.review;
+  const options=(items,current)=>items.map(([value,label])=>'<option value="'+esc(value)+'" '+(value===current?'selected':'')+'>'+esc(label)+'</option>').join('');
+  const input=(label,key,type='text')=>'<label>'+label+' <input type="'+type+'" name="'+key+'" maxlength="120" value="'+esc(review[key]||'')+'"></label>';
+  const memo=(label,key)=>'<label>'+label+' <textarea name="'+key+'" maxlength="2000">'+esc(review[key]||'')+'</textarea></label>';
+  return sheetPanel('Review invoice '+item.row.invoice,
+    '<p>'+esc([item.row.gstin,threeWayParty(item),item.decision].join(' · '))+'</p>'+
+    '<form class="registration-fields" onsubmit="saveItcEvidenceReview(event)">'+
+    '<label>Verified claim history <select name="position">'+options([['','Unverified'],['unclaimed','Verified never claimed'],['claimed','Verified previously claimed'],['reversal','Verified prior reversal']],review.position||'')+'</select></label>'+
+    '<label>Review status <select name="status">'+options(itcEvidenceStatuses.map(status=>[status,status]),review.status||'Open')+'</select></label>'+
+    input('Owner','owner')+input('Follow-up due date','due','date')+
+    memo('Internal evidence and notes','notes')+memo('Clarification to share with supplier','request')+'<button type="submit">Save evidence review</button></form>',
+    'Verify against filed GSTR-3B and claim workings before confirming that an invoice was never claimed. Enter only supplier-facing text in the clarification field.');
+}
+function itcEvidencePanel() {
+  if(!p()) return sheetPanel(itcEvidencePage,'Select or create a GSTIN first.');
+  if(itcEvidenceGST!==db.active){itcEvidenceGST=db.active;itcEvidenceSelection='';itcEvidenceSupplier='';itcEvidenceIndex=0;}
+  const {state,cutoff,closed,items}=itcEvidenceData();
+  const filtered=itcEvidenceVisible(items);
+  const count=Math.max(1,Math.ceil(filtered.length/50));
+  itcEvidenceIndex=Math.min(itcEvidenceIndex,count-1);
+  const suppliers=[...new Set(items.map(item=>partyGstin(item.row.gstin)))].sort();
+  const view=filtered.slice(itcEvidenceIndex*50,(itcEvidenceIndex+1)*50).map(item=>({...item.row,key:item.key,
+    partyName:threeWayParty(item),decision:item.decision,exception:item.status,status:item.review.status||'Open',due:item.review.due}));
+  const toolbar='<div class="toolbar"><label>Supplier <select onchange="itcEvidenceSupplier=this.value;itcEvidenceIndex=0;itcEvidenceSelection=\'\';render()">'+
+    '<option value="">All suppliers</option>'+suppliers.map(gstin=>'<option value="'+esc(gstin)+'" '+(gstin===itcEvidenceSupplier?'selected':'')+'>'+
+      esc(gstin+' · '+partyNameFor({gstin}))+'</option>').join('')+'</select></label>'+
+    '<button onclick="itcEvidenceExport()" '+(filtered.length?'':'disabled')+'>Internal evidence Excel</button>'+
+    '<button onclick="itcEvidenceExport(true)" '+(itcEvidenceSupplier?'':'disabled')+'>Supplier requests Excel</button></div>';
+  return sheetPanel('First-time ITC claim cut-off · FY 2025–26',
+    '<p><strong>'+esc(cutoff)+'</strong> · '+(closed?'Claim window closed':'Claim window open under the standard cut-off')+'</p>'+
+    '<form class="toolbar" onsubmit="saveItcEvidenceFiled(event)"><label>Actual GSTR-9 filing date <input name="filed" type="date" min="2026-04-01" max="'+
+      itcToday()+'" value="'+esc(state.filed)+'"></label><button>Save filing date</button></form>',
+    'Section 16(4) generally applies the earlier of 30 November 2026 and actual GSTR-9 filing. This register uses uploaded domestic forward-charge invoices and debit notes with valid identities. Review special cases separately.')+
+    sheetPanel('Invoice evidence register',toolbar+workspaceTable(view,[column('invoice','Invoice'),column('gstin','Supplier GSTIN'),
+      column('date','Document date'),column('decision','Cut-off review'),column('exception','Reconciliation flags'),
+      column('status','Evidence status'),column('due','Due date')],'No flagged invoices with a supported FY 2025–26 document identity.',
+      row=>'<button data-identity="'+esc(row.key)+'" onclick="itcEvidenceSelection=this.dataset.identity;render()">Review evidence</button>')+
+      '<div class="toolbar"><button '+(itcEvidenceIndex?'':'disabled ')+'onclick="itcEvidenceIndex--;render()">Previous</button><span>Page '+
+      (itcEvidenceIndex+1)+' of '+count+'</span><button '+(itcEvidenceIndex+1<count?'':'disabled ')+'onclick="itcEvidenceIndex++;render()">Next</button></div>')+
+    itcEvidenceForm(filtered.find(item=>item.key===itcEvidenceSelection));
+}
+const renderBeforeItcEvidence=render;
+render=function(){
+  if(page!==itcEvidencePage) return renderBeforeItcEvidence();
+  partyInvalidate();
+  renderWorkspaceNavigation();renderRegistrationSelectors();
+  $('view').innerHTML='<h2>ITC cut-off &amp; evidence</h2>'+itcEvidencePanel();
+};
+
 startStudio();
 </script>
 <!-- Third-party license notices
