@@ -1446,9 +1446,10 @@ function annual9Panel() {
       if (!Object.hasOwn(row,field)) return '<td class="number">—</td>';
       const editable=!annual9Rules[row.id] && !['6A','8A'].includes(row.id);
       const key='9:'+row.id+':'+field;
-      return '<td class="number"><div>'+money(row[field])+'</div>'+(editable?reviewInput(key,p().manual[key]):'')+'</td>';
+      return '<td class="number"><div>'+money(row[field])+'</div>'+(editable?reviewInput(key,p().manual[key]):'')+
+        (id==='8'?draftWorkingButton('9',row.id,field):'')+'</td>';
     }).join('')+'<td>'+esc(row.basis)+'</td></tr>').join('');
-  return tabs+sheetPanel(title,'<div class="scroll workspace-scroll"><table class="workspace-table">'+header+
+  return tabs+draftWorkingPanel('9',id)+sheetPanel(title,'<div class="scroll workspace-scroll"><table class="workspace-table">'+header+
     '<tbody>'+body+'</tbody></table></div>','Amounts in INR · reviewed edits recalculate linked rows');
 }
 function annualCPanel() {
@@ -1476,12 +1477,12 @@ function annualCPanel() {
   const rows=annualCMatrix().filter(row=>narrative?row.id===id:row.id.match(/^\d+/)?.[0]===id && row.id!==id);
   const body=rows.map(row=>'<tr><td><strong>'+esc(row.id)+'</strong></td><td>'+esc(row.label)+'</td>'+
     (narrative?'<td>'+reviewInput('reason:'+row.id,row.reason,'text')+'</td>':
-      '<td class="number">'+money(row.value)+'</td><td>'+esc(row.basis)+'</td><td>'+
+      '<td class="number">'+money(row.value)+draftWorkingButton('9C',row.id,'value')+'</td><td>'+esc(row.basis)+'</td><td>'+
       (annualCRules[row.id] || row.id==='5G'?'—':reviewInput(row.id,p().manual[row.id]))+'</td>')+'</tr>').join('');
   const table='<div class="scroll workspace-scroll"><table class="workspace-table"><thead><tr><th>Row</th>'+
     '<th>Particulars</th>'+(narrative?'<th>Reason for difference</th>':'<th class="number">Amount</th><th>Evidence</th><th>Reviewed input</th>')+
     '</tr></thead><tbody>'+body+'</tbody></table></div>';
-  return tabs+(id==='12'?itcBookingPanel():'')+sheetPanel(title,table,narrative?'Record an evidence-backed explanation for the difference.':'Amounts in INR');
+  return tabs+draftWorkingPanel('9C',id)+(id==='12'?itcBookingPanel():'')+sheetPanel(title,table,narrative?'Record an evidence-backed explanation for the difference.':'Amounts in INR');
 }
 let registerSearch='', registerPeriod='', registerGroup='', registerExtra='', registerDetail=null, registerContext='', trialView='';
 const registerOptionFields={Sales:'kind',GSTR1:'kind',Purchase:'eligibility',GSTR2B:'eligibility',
@@ -5495,6 +5496,109 @@ render=function(){
     $('view').insertAdjacentHTML('afterbegin','<div class="toolbar"><button class="primary" onclick="go(\'Filing readiness\')">Open filing readiness</button></div>');
   }
 };
+
+/* Inspect the same field-level working used by the Excel trace. */
+let draftWorkingSelection=null;
+function draftWorkingSupported(form,id,field) {
+  return form==='9'?/^8[A-Z][0-9]*$/.test(id)&&heads.includes(field):
+    form==='9C'&&/^(5|12)[A-Z][0-9]*$/.test(id)&&field==='value';
+}
+function draftWorkingButton(form,id,field) {
+  if(!draftWorkingSupported(form,id,field)) return '';
+  const label=field==='value'?'':(' '+(fieldLabels[field]||field.toUpperCase()));
+  return '<button type="button" data-form="'+form+'" data-row="'+esc(id)+'" data-field="'+esc(field)+
+    '" aria-label="View working for '+esc(id+label)+'" onclick="showDraftWorking(this.dataset.form,this.dataset.row,this.dataset.field)">View working</button>';
+}
+function showDraftWorking(form,id,field) {
+  if(!p()||!draftWorkingSupported(form,id,field)) return;
+  draftWorkingSelection={form,id,field,gstin:db.active};
+  const table=id.match(/^\d+/)[0];
+  const navigate=page!=='GSTR-'+form;
+  activeAnnualTable[form]=table;
+  if(navigate) go('GSTR-'+form);else render();
+  $('draft-figure-working')?.focus();
+}
+function openDraftWorkingTable(form,table) {
+  draftWorkingSelection=null;
+  activeAnnualTable[form]=table;
+  go('GSTR-'+form);
+}
+function openDraftWorkingRegister(register) {
+  if(!types.includes(register)||importInProgress||workflowBusy||window.studioClearing) return;
+  periodView.register={year:'2025',months:[]};
+  chooseRegister(register);
+  if(register==='Trial balance') trialView='allocations';
+  go('Registers');
+}
+function draftWorkingData(project,form,id,field) {
+  const annualTrace=new Map(),statementTrace=new Map();
+  const annual=annual9Matrix(project,annualTrace);
+  const statement=form==='9C'?annualCMatrix(project,annual,statementTrace):[];
+  const matrix=form==='9'?annual:statement;
+  const row=matrix.find(item=>item.id===id);
+  if(!row||!Object.hasOwn(row,field)) return null;
+  const descriptor=(form==='9'?annualTrace:statementTrace).get(id+'|'+field)||{kind:'Evidence required'};
+  let baseline=null;
+  if(descriptor.manualKey) {
+    const manual={...project.manual};
+    delete manual[descriptor.manualKey];
+    const original={...project,manual};
+    const baseAnnual=annual9Matrix(original);
+    const baseMatrix=form==='9'?baseAnnual:annualCMatrix(original,baseAnnual);
+    baseline=baseMatrix.find(item=>item.id===id)?.[field]??null;
+  }
+  const sources=(descriptor.deps||[]).map(dep=>{
+    const sourceForm=dep.sheet==='GSTR9 working'?'9':'9C';
+    return {...dep,form:sourceForm,amount:(sourceForm==='9'?annual:statement).find(item=>item.id===dep.id)?.[dep.field]??null};
+  });
+  const records=form==='9'&&id==='8A'?project.rows.Table8A||[]:descriptor.records||[];
+  const origins=new Set(records.map(record=>record.traceRow||record));
+  const registers=types.filter(type=>(project.rows[type]||[]).some(record=>origins.has(record)));
+  const resolutionNotes=descriptor.manualKey?vrLedger(project).filter(review=>review.status==='Applied'&&
+    review.changes?.some(change=>change.key===descriptor.manualKey)).map(review=>[review.invoice,review.notes,review.evidence].filter(Boolean).join(' · ')):[];
+  const reasonRow=form==='9C'?(id.startsWith('12')?'13':'6'):'';
+  return {row,descriptor,baseline,sources,records,registers,resolutionNotes,reason:reasonRow?project.manual['reason:'+reasonRow]||'':''};
+}
+function draftWorkingPanel(form,table) {
+  const selection=draftWorkingSelection;
+  if(!selection||selection.form!==form||selection.gstin!==db.active||selection.id.match(/^\d+/)[0]!==table) return '';
+  const {id,field}=selection;
+  const data=draftWorkingData(p(),form,id,field);
+  if(!data) return '';
+  const {row,descriptor,baseline,sources,records,registers,resolutionNotes,reason}=data;
+  const amount=row[field];
+  const head=field==='value'?'':(' · '+(fieldLabels[field]||field.toUpperCase()));
+  const values=[['Draft amount',money(amount)],['Basis',descriptor.kind]];
+  if(descriptor.manualKey) values.push(['Calculated without this edit',money(baseline)],
+    ['Change from calculated amount',money(baseline!=null&&amount!=null?rnd(amount-baseline):null)]);
+  if(form==='9'&&id==='8A') {
+    const detail=records.some(record=>record[field]!=null&&record[field]!=='')?sum(records,field):null;
+    values.push(['Uploaded Table 8A detail',money(detail)],['Detail less portal amount',money(summaryDifference(detail,amount))]);
+  }
+  const toolbar='<div class="toolbar"><button type="button" onclick="draftWorkingSelection=null;render()">Close working</button>'+
+    '<button type="button" onclick="exportWorkingWorkbook(true)">Download Excel figure trace</button>'+
+    registers.map(register=>'<button data-register="'+esc(register)+'" onclick="openDraftWorkingRegister(this.dataset.register)">Open '+esc(registerDefinitions[register].title)+'</button>').join('')+'</div>';
+  const inputs=sources.length?'<h4>Linked calculation inputs</h4>'+workspaceTable(sources,[
+    column('id','Row'),column('field','Field'),column('amount','Amount',true)],'',input=>{
+      const linkedTable=input.id.match(/^\d+/)?.[0];
+      return draftWorkingButton(input.form,input.id,input.field)||(linkedTable?
+        '<button data-form="'+input.form+'" data-table="'+esc(linkedTable)+'" onclick="openDraftWorkingTable(this.dataset.form,this.dataset.table)">Open GSTR-'+
+        input.form+' Table '+esc(linkedTable)+'</button>':'');
+    }):'';
+  const preview=records.length?'<h4>'+esc(form==='9'&&id==='8A'?'Uploaded Table 8A comparison records':'Supporting register records')+'</h4>'+
+    workspaceTable(records.slice(0,25),[column('invoice','Document'),column('gstin','Counterparty GSTIN'),column('period','Period'),
+      column('category','Category'),column('taxable','Taxable / allocated amount',true),
+      ...heads.map(key=>column(key,key.toUpperCase(),true)),column('source','Source file')])+
+    (records.length>25?'<p>Showing 25 of '+fmt(records.length)+' records. Open the source register or working Excel for more detail.</p>':''):'';
+  const portalSource=descriptor.portalKey&&p().portal9Source?'<p>Portal file: '+esc(p().portal9Source)+'</p>':'';
+  return '<section class="panel sheet-panel" tabindex="-1" id="draft-figure-working"><h3>'+esc('GSTR-'+form+' '+id+head+' working')+'</h3>'+
+    '<p>'+esc(row.label)+'</p>'+toolbar+metrics(values)+
+    (descriptor.note?'<p>'+esc(descriptor.note)+'</p>':'')+portalSource+
+    (reason?'<p><strong>Schedule explanation</strong> '+esc(reason)+'</p>':'')+
+    resolutionNotes.map(note=>'<p><strong>Applied review evidence</strong> '+esc(note)+'</p>').join('')+
+    (descriptor.manualKey&&!reason&&!resolutionNotes.length?'<p>No review explanation is recorded for this figure.</p>':'')+
+    inputs+preview+'</section>';
+}
 
 startStudio();
 </script>
