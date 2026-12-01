@@ -5380,6 +5380,122 @@ render=function(){
   $('view').innerHTML='<h2>ITC cut-off &amp; evidence</h2>'+itcEvidencePanel();
 };
 
+/* FY 2025–26 filing review queue for the selected registration. */
+const filingReadinessPage='Filing readiness';
+const filingQueueGroups=['Source evidence','Reconciliation','Draft review'];
+pages.splice(pages.indexOf('Summary report'),0,filingReadinessPage);
+let filingQueueFilter='',filingQueueGST='';
+
+function filingSourceTasks(project) {
+  return uxSourceReview(project,months,uxSources).flatMap(({source,label,observed,missing})=>{
+    if(!missing.length) return [];
+    const name=source==='ITC claims'?'ITC Claimed Register':label;
+    return [{
+      title:!observed?name+' · no FY records':name+' · verify period coverage',
+      detail:observed?observed+' of 12 FY months represented. Check '+missing.map(monthLabel).join(', ')+'.':
+        source==='ITC claims'?'Upload the invoice-level claims working to compare claims with books and GSTR-2B.':
+          'Check whether this source applies, then upload the records for this GSTIN.',
+      route:'upload',target:source,button:'Open '+name+' upload'
+    }];
+  });
+}
+function filingReconciliationTasks() {
+  const controls=[0,12,13];
+  const tasks=controls.flatMap(index=>{
+    const [title,left,right,mode]=reconciliationSpecs[index];
+    if(!current(left).length||!current(right).length) return [];
+    const result=reconcileControl(index,months);
+    if(mode==='invoice'){
+      const reviews=new Map(vrLedger().filter(record=>record.control===index).map(record=>[record.key,record]));
+      const pending=result.filter(row=>(row.status!=='Matched'||reviews.has(vrKey(index,row)))&&
+        ['Open','Investigating','Source changed'].includes(vrState(row,reviews.get(vrKey(index,row)))));
+      const count=new Set(pending.map(row=>vrIdentity(row))).size;
+      return count?[{title,detail:count+' invoice identities pending review.',route:'variance',target:index,button:'Review invoice variances'}]:[];
+    }
+    const differences=result.filter(row=>row.difference!=null&&Math.abs(row.difference)>=.01);
+    if(!differences.length) return [];
+    const largest=differences.reduce((a,b)=>Math.abs(a.difference)>=Math.abs(b.difference)?a:b);
+    return [{title,detail:differences.length+' differences across months and amount types. Largest: '+
+      monthLabel(largest.group)+' · '+fieldLabels[largest.head]+' · ₹'+money(Math.abs(largest.difference))+'.',
+      route:'monthly',target:index,button:'Open monthly comparison'}];
+  });
+  const sources=threeWayRegisters.map(rows);
+  if(sources.every((source,i)=>source.some(row=>row.kind!=='SUMMARY'&&months.includes(threeWayPeriods[i](row))))) {
+    const flagged=threeWayReview(sources,[true,true,true],months).filter(item=>item.flags.length).length;
+    if(flagged) tasks.push({title:'Three-way ITC invoice exceptions',detail:flagged+' invoice comparison rows carry flags across purchases, GSTR-2B and ITC claims.',
+      route:'three-way',target:'',button:'Open Three-way ITC'});
+  }
+  return tasks;
+}
+function filingDraftTasks(project) {
+  const tasks=[];
+  if(!project.portal9) tasks.push({title:'GSTR-9 portal snapshot missing',detail:'Import the system-computed annual snapshot to compare draft amounts with the portal baseline.',
+    route:'page',target:'Dashboard',button:'Open dashboard upload'});
+  const annual=annual9Matrix(project);
+  const audited=annualCMatrix(project,annual);
+  const draftCases=[['5A','5','Verify audited turnover allocated to this GSTIN.'],['12A','12','Verify ITC allocated from the audited financial statements.'],
+    ['5R','5','Review the turnover reconciliation and supporting explanation.'],['7G','7','Review the taxable turnover reconciliation.'],
+    ['12F','12','Review the difference between book ITC and annual-return ITC.'],['14T','14','Review the expense-wise ITC reconciliation.']];
+  for(const [rowId,tableId,action] of draftCases) {
+    const value=audited.find(row=>row.id===rowId)?.value;
+    const missing=['5A','12A'].includes(rowId);
+    if(missing?value!=null:value==null||Math.abs(value)<.01) continue;
+    tasks.push({title:'GSTR-9C Table '+rowId+' · '+(missing?'figure to verify':'difference to review'),
+      detail:(missing?'':'₹'+money(value)+' · ')+action+' Check GSTR-9C applicability for this registration.',
+      route:'9C',target:tableId,button:'Open GSTR-9C Table '+tableId});
+  }
+  tasks.push({title:'Check annual return tables and source evidence',detail:'Review figures and explanations for the applicable GSTR-9 tables before filing.',
+    route:'page',target:'GSTR-9',button:'Open GSTR-9 draft'});
+  return tasks;
+}
+function openFilingQueueItem(route,target) {
+  if(importInProgress||workflowBusy||window.studioClearing) return;
+  if(route==='upload') return uxOpenRegister(target);
+  if(route==='page') return go(target);
+  if(route==='9C'){activeAnnualTable['9C']=target;return go('GSTR-9C');}
+  if(route==='variance'){
+    vrControl=Number(target);vrGST=db.active;vrQuery='';vrFilter='Open';vrPage=0;vrSelection='';
+    return go(resolutionPage);
+  }
+  periodView.reconciliation={year:'2025',months:[]};
+  if(route==='monthly'){
+    controlByPage['Monthly reconciliation']=Number(target);
+    measureByPage['Monthly reconciliation']='all';
+    return go('Monthly reconciliation');
+  }
+  threeWayFilter='';threeWayQuery='';threeWaySupplier='';threeWayPageIndex=0;
+  return go(threeWayPage);
+}
+function filingReadinessPanel() {
+  if(!p()) return sheetPanel(filingReadinessPage,'Select or create a GSTIN workspace to see its filing review.');
+  if(filingQueueGST!==db.active){filingQueueGST=db.active;filingQueueFilter='';}
+  const tasks=[filingSourceTasks(p()),filingReconciliationTasks(),filingDraftTasks(p())];
+  const visible=tasks.flatMap((items,i)=>items.map(item=>({...item,group:filingQueueGroups[i]})))
+    .filter(item=>!filingQueueFilter||item.group===filingQueueFilter);
+  const picker='<div class="toolbar"><label>Show <select onchange="filingQueueFilter=this.value;render()">'+
+    '<option value="">All review items</option>'+filingQueueGroups.map(group=>'<option value="'+esc(group)+'" '+
+      (group===filingQueueFilter?'selected':'')+'>'+esc(group)+'</option>').join('')+'</select></label></div>';
+  return sheetPanel('Review queue · FY 2025–26',
+    '<p>'+esc(registrationDetails().legalName||'')+' · '+esc(db.active)+'</p>'+
+    metrics(filingQueueGroups.map((group,i)=>[group,tasks[i].length]))+picker+
+    workspaceTable(visible,[column('group','Review area'),column('title','Item'),column('detail','What to check')],
+      'No items in this group for the uploaded records.',item=>'<button data-route="'+esc(item.route)+'" data-target="'+esc(item.target)+
+      '" onclick="openFilingQueueItem(this.dataset.route,this.dataset.target)">'+esc(item.button)+'</button>'),
+    'Use this queue to review the available evidence. Months without records can reflect nil activity or quarterly filing. Confirm applicable forms and reconcile the final figures before filing.');
+}
+const renderBeforeFilingReadiness=render;
+render=function(){
+  if(page===filingReadinessPage){
+    renderWorkspaceNavigation();renderRegistrationSelectors();
+    $('view').innerHTML='<h2>Filing readiness</h2>'+filingReadinessPanel();
+    return;
+  }
+  renderBeforeFilingReadiness();
+  if(page==='Dashboard'&&p()){
+    $('view').insertAdjacentHTML('afterbegin','<div class="toolbar"><button class="primary" onclick="go(\'Filing readiness\')">Open filing readiness</button></div>');
+  }
+};
+
 startStudio();
 </script>
 <!-- Third-party license notices
