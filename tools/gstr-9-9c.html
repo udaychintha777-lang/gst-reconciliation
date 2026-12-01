@@ -359,10 +359,12 @@ function annualCMatrix(project = p(), annual = annual9Matrix(project),trace=null
     if (value!=null && !formula) {evidence.set(id,'Reviewed input');remember({kind:'Reviewed input',manualKey:id});}
     if (value==null && auditedScheduleCodes.test(id)) {
       const schedule = (project.rows['Trial balance'] || []).filter(row=>row.category===id);
-      if (schedule.length) {
+      const approval=unbilledRows.includes(id)?project.unbilledReviews?.[id]:null;
+      const eligible=!unbilledRows.includes(id)||(approval?.snapshot&&approval.snapshot===unbilledSnapshot(project,id));
+      if (schedule.length && eligible) {
         value = sum(schedule,'taxable');
-        evidence.set(id,'GSTIN-allocated audited schedule');
-        remember({kind:'Imported register',records:schedule,note:'GSTIN-level audited allocation'});
+        evidence.set(id,approval?'Approved unbilled revenue allocation':'GSTIN-allocated audited schedule');
+        remember({kind:'Imported register',records:schedule,note:approval?'Approved unbilled revenue allocation · '+approval.evidence:'GSTIN-level audited allocation'});
       }
     }
     if (value==null && id==='5D') {
@@ -426,7 +428,7 @@ function annualCMatrix(project = p(), annual = annual9Matrix(project),trace=null
     return value;
   };
   return [...definitions].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([id,label]) => ({id,label,value:result(id),
-    reason:id==='13'?[project.manual['reason:13'],guidedItcReason(project,['12D','12E','12F'].map(result))].filter(Boolean).join('\n'):project.manual['reason:' + id] || '',
+    reason:id==='6'?[project.manual['reason:6'],approvedUnbilledReason(project,result)].filter(Boolean).join('\n'):id==='13'?[project.manual['reason:13'],guidedItcReason(project,['12D','12E','12F'].map(result))].filter(Boolean).join('\n'):project.manual['reason:' + id] || '',
     basis:annualCRules[id] || evidence.get(id) || (['5Q','7F','12E','14S'].includes(id) ? 'Linked annual return or reviewed input' : 'Evidence required')}));
 }
 function annualPayments(project = p()) {
@@ -1305,6 +1307,7 @@ async function exportWorkingWorkbook(traceOnly=false,reviewPack=false) {
     ['GSTR9C working',model.statement],['Source coverage',sourceSummary()],
     ['Findings and actions',analyseProject()],['Invoice resolutions',vrWorkingRows(p())],
     ['Approval re-review',approvalReviewWorkbookRows(p(),model.statement)],
+    ['Unbilled revenue review',unbilledWorkbookRows(p())],
     ['Control index',reconciliationSpecs.map(([control,,,grouping],i)=>({sheet:'Control '+String(i+1).padStart(2,'0'),control,grouping}))],
     ['Compliance',checks()],['Audit',p().audit], ...types.map(name=>[name,rows(name)]),
     ...(traceOnly?[]:reconciliationSpecs.map(([, , ,mode],index)=>['Control '+String(index+1).padStart(2,'0'),reconcileControl(index)]))
@@ -1493,13 +1496,13 @@ function annualCPanel() {
   const rows=annualCMatrix().filter(row=>narrative?row.id===id:row.id.match(/^\d+/)?.[0]===id && row.id!==id);
   const body=rows.map(row=>'<tr><td><strong>'+esc(row.id)+'</strong></td><td>'+esc(row.label)+'</td>'+
     (narrative?'<td>'+reviewInput('reason:'+row.id,p().manual['reason:'+row.id]||'','text')+
-      (row.id==='13'&&row.reason!==(p().manual['reason:13']||'')?'<p><strong>Combined draft explanation</strong></p><pre style="white-space:pre-wrap">'+esc(row.reason)+'</pre>':'')+'</td>':
+      (['6','13'].includes(row.id)&&row.reason!==(p().manual['reason:'+row.id]||'')?'<p><strong>Combined draft explanation</strong></p><pre style="white-space:pre-wrap">'+esc(row.reason)+'</pre>':'')+'</td>':
       '<td class="number">'+money(row.value)+draftWorkingButton('9C',row.id,'value')+'</td><td>'+esc(row.basis)+'</td><td>'+
       (annualCRules[row.id] || row.id==='5G'?'—':reviewInput(row.id,p().manual[row.id]))+'</td>')+'</tr>').join('');
   const table='<div class="scroll workspace-scroll"><table class="workspace-table"><thead><tr><th>Row</th>'+
     '<th>Particulars</th>'+(narrative?'<th>Reason for difference</th>':'<th class="number">Amount</th><th>Evidence</th><th>Reviewed input</th>')+
     '</tr></thead><tbody>'+body+'</tbody></table></div>';
-  return tabs+draftWorkingPanel('9C',id)+(id==='12'?itcBookingPanel():'')+sheetPanel(title,table,narrative?'Record an evidence-backed explanation for the difference.':'Amounts in INR');
+  return tabs+(id==='5'?'<div id="unbilled-review">'+unbilledReviewPanel()+'</div>':'')+draftWorkingPanel('9C',id)+(id==='12'?itcBookingPanel():'')+sheetPanel(title,table,narrative?'Record an evidence-backed explanation for the difference.':'Amounts in INR');
 }
 let registerSearch='', registerPeriod='', registerGroup='', registerExtra='', registerDetail=null, registerContext='', trialView='';
 const registerOptionFields={Sales:'kind',GSTR1:'kind',Purchase:'eligibility',GSTR2B:'eligibility',
@@ -5551,6 +5554,10 @@ function filingDraftTasks(project,audited=annualCMatrix(project)) {
   const tasks=[];
   if(!project.portal9) tasks.push({title:'GSTR-9 portal snapshot missing',detail:'Import the system-computed annual snapshot to compare draft amounts with the portal baseline.',
     route:'page',target:'Dashboard',button:'Open dashboard upload'});
+  for(const row of unbilledWorkbookRows(project).filter(row=>['Awaiting approval','Needs re-review'].includes(row.Status))) {
+    tasks.push({title:'GSTR-9C Table '+row.Table+' · '+row.Status,detail:'Verify the audited unbilled revenue allocation and GST timing.',
+      route:'9C',target:'5',amount:row['Allocated amount'],button:'Open GSTR-9C Table 5'});
+  }
   const draftCases=[['5A','5','Verify audited turnover allocated to this GSTIN.'],['12A','12','Verify ITC allocated from the audited financial statements.'],
     ['5R','5','Review the turnover reconciliation and supporting explanation.'],['7G','7','Review the taxable turnover reconciliation.'],
     ['12F','12','Review the difference between book ITC and annual-return ITC.'],['14T','14','Review the expense-wise ITC reconciliation.']];
@@ -6015,6 +6022,100 @@ function reviewPackSheets(model) {
     ['Review queue items',issues.length],['Review order','Start with Open Issues, then verify the draft forms and supporting workings.']
   ].map(([Field,Value])=>({Field,Value}));
   return [['Review cover',cover],['Open Issues',issues],['Source inventory',inventory]];
+}
+
+const unbilledRows=['5B','5H'];
+function unbilledSchedule(project,id) {
+  return (project.rows['Trial balance']||[]).filter(row=>row.category===id);
+}
+function unbilledSnapshot(project,id) {
+  const records=unbilledSchedule(project,id);
+  if(project.manual[id]!=null||!records.length||records.some(row=>!Number.isFinite(row.taxable))) return '';
+  return JSON.stringify([project.manual['5A']??null,unbilledSchedule(project,'5A'),records]);
+}
+function unbilledReviewPanel() {
+  const project=p(),annual=annualCMatrix(project);
+  const fields=unbilledRows.map(id=>{
+    const records=unbilledSchedule(project,id),snapshot=unbilledSnapshot(project,id);
+    const saved=project.unbilledReviews?.[id];
+    const amount=snapshot?sum(records,'taxable'):null;
+    const preview=snapshot?annualCMatrix({...project,manual:{...project.manual,[id]:amount}}):[];
+    const value=(rows,key)=>rows.find(row=>row.id===key)?.value;
+    const status=project.manual[id]!=null?'Existing reviewed input':!snapshot?'Upload the verified audited allocation':
+      saved?.snapshot===snapshot?'Approved':saved?'Evidence changed · re-review':'Awaiting approval';
+    const instruction=id==='5B'?'Use the portion recognised in earlier books on which GST became payable in FY 2025–26.':
+      'Use revenue recognised in FY 2025–26 on which GST was not payable in that year.';
+    const active=snapshot&&saved?.snapshot===snapshot;
+    return sheetPanel('Table '+id+' · '+(id==='5B'?'Opening unbilled revenue':'Closing unbilled revenue'),
+      '<p>'+esc(instruction)+'</p><p><strong>'+esc(status)+'</strong></p>'+
+      (snapshot?metrics([['Allocated value',money(amount)],['Effect on Table 5P',money(id==='5B'?amount:-amount)],
+        ['Current Table 5R',money(value(annual,'5R'))],['Table 5R after approval',money(value(preview,'5R'))]])+
+        '<form class="registration-fields" data-row="'+id+'" data-snapshot="'+esc(snapshot)+'" onsubmit="saveUnbilledReview(event)">'+
+        '<label>Evidence reference <input name="evidence" maxlength="250" required value="'+esc(saved?.evidence||'')+'"></label>'+
+        '<label><input type="checkbox" name="verified" required> I verified the GSTIN allocation, time of supply and that this amount is counted once.</label>'+
+        '<button type="submit">'+(active?'Confirm updated evidence reference':'Approve draft adjustment')+'</button></form>'+
+        (active?'<button data-row="'+id+'" onclick="withdrawUnbilledReview(this.dataset.row)">Withdraw approval</button>':''):
+        '<button onclick="uxOpenRegister(\'Trial balance\')">Open audited schedule upload</button>'));
+  });
+  const basis=unbilledReasonBasis(project,id=>annual.find(row=>row.id===id)?.value);
+  const explanation=project.unbilledReason;
+  const reason=basis?'<form class="registration-fields" data-basis="'+esc(basis)+'" onsubmit="saveUnbilledReason(event)">'+
+    '<label>Explanation of the remaining Table 5R difference <textarea name="reason" required maxlength="350">'+esc(explanation?.reason||'')+'</textarea></label>'+
+    '<p>Use this only to explain the remaining difference after the approved adjustments above.</p>'+
+    '<button>Approve Table 6 explanation</button></form>':'';
+  return '<details class="panel"><summary>Review unbilled revenue adjustments</summary>'+fields.join('')+
+    (explanation&&explanation.basis!==basis?'<p>Table 6 explanation needs re-review because its supporting figures or approvals changed.</p>':'')+
+    reason+'</details>';
+}
+function unbilledReasonBasis(project,value) {
+  const approved=unbilledRows.map(id=>{
+    const snapshot=unbilledSnapshot(project,id);
+    return snapshot&&project.unbilledReviews?.[id]?.snapshot===snapshot?snapshot:'';
+  });
+  const figures=['5P','5Q','5R'].map(value);
+  return approved.some(Boolean)&&figures.every(Number.isFinite)&&figures[2]!==0?JSON.stringify([approved,figures]):'';
+}
+function approvedUnbilledReason(project,value) {
+  const saved=project.unbilledReason;
+  return saved?.basis&&saved.basis===unbilledReasonBasis(project,value)?saved.reason:'';
+}
+function saveUnbilledReason(event) {
+  event.preventDefault();
+  if(!p()||importInProgress||workflowBusy||window.studioClearing) return;
+  const form=event.currentTarget,annual=annualCMatrix(),reason=form.elements.reason.value.trim();
+  const basis=unbilledReasonBasis(p(),id=>annual.find(row=>row.id===id)?.value);
+  if(!basis||basis!==form.dataset.basis||!reason) return alert('Reopen the working and check the remaining Table 5R difference.');
+  p().unbilledReason={basis,reason};
+  p().audit.push({time:new Date().toISOString(),action:'Approved GSTR-9C Table 6 explanation',new:reason});
+  save();render();
+  document.querySelector('#unbilled-review details')?.setAttribute('open','');
+}
+function saveUnbilledReview(event) {
+  event.preventDefault();
+  if(!p()||importInProgress||workflowBusy||window.studioClearing) return;
+  const form=event.currentTarget,id=form.dataset.row,project=p(),snapshot=unbilledSnapshot(project,id);
+  const evidence=form.elements.evidence.value.trim();
+  if(!unbilledRows.includes(id)||!snapshot||snapshot!==form.dataset.snapshot||!evidence||!form.elements.verified.checked)
+    return alert('Reopen the working and verify the current allocation and evidence before approving.');
+  project.unbilledReviews={...project.unbilledReviews,[id]:{snapshot,evidence}};
+  project.audit.push({time:new Date().toISOString(),action:'Approved GSTR-9C Table '+id,new:evidence});
+  save();render();document.querySelector('#unbilled-review details')?.setAttribute('open','');
+}
+function withdrawUnbilledReview(id) {
+  if(!p()||importInProgress||workflowBusy||window.studioClearing||!unbilledRows.includes(id)||!p().unbilledReviews?.[id]) return;
+  delete p().unbilledReviews[id];
+  p().audit.push({time:new Date().toISOString(),action:'Withdrew GSTR-9C Table '+id+' approval'});
+  save();render();document.querySelector('#unbilled-review details')?.setAttribute('open','');
+}
+function unbilledWorkbookRows(project) {
+  return unbilledRows.map(id=>{
+    const snapshot=unbilledSnapshot(project,id),review=project.unbilledReviews?.[id];
+    const amount=snapshot?sum(unbilledSchedule(project,id),'taxable'):null;
+    return {Table:id,'Allocated amount':amount,'Effect on Table 5P':amount==null?null:id==='5B'?amount:-amount,
+      Status:project.manual[id]!=null?'Existing reviewed input':snapshot&&review?.snapshot===snapshot?'Approved':
+        review?'Needs re-review':snapshot?'Awaiting approval':'No supported allocation',
+      'Evidence reference':review?.evidence||''};
+  });
 }
 
 startStudio();
