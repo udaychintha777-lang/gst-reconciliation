@@ -365,6 +365,15 @@ function annualCMatrix(project = p(), annual = annual9Matrix(project),trace=null
         remember({kind:'Imported register',records:schedule,note:'GSTIN-level audited allocation'});
       }
     }
+    if (value==null && id==='5D') {
+      const approved=approvedBranchTransfers(project,result('5A'));
+      if(approved.length) {
+        value=rnd(approved.reduce((amount,item)=>amount+n(item.portal[0].taxable),0));
+        evidence.set(id,'Approved interstate branch transfers');
+        remember({kind:'Approved branch transfers',records:approved.flatMap(item=>[...item.books,...item.portal]),
+          note:'Verified Schedule I values excluded from Table 5A; trace amounts to the filed outward invoices.'});
+      }
+    }
     if (value==null && id==='5C') {
       const advances=approvedAdvances(project);
       if (advances) {
@@ -5701,6 +5710,173 @@ function draftWorkingPanel(form,table) {
     (descriptor.manualKey&&!reason&&!resolutionNotes.length?'<p>No review explanation is recorded for this figure.</p>':'')+
     inputs+preview+'</section>';
 }
+
+/* FY 2025–26 interstate goods transfers between registrations under the same PAN. */
+const branchTransferPage='Branch transfers';
+pages.splice(pages.indexOf('Three-way ITC'),0,branchTransferPage);
+let branchTransferSelection='',branchTransferGST='',branchTransferIndex=0;
+
+function branchTransferDocument(row,other) {
+  return JSON.stringify([partyGstin(other),String(row.invoice||'').trim().toUpperCase(),validatedCrossYearDate(row.date),
+    String(row.kind||'INV').toUpperCase()]);
+}
+function branchTransferSources(project,register,periodFor=row=>row.period) {
+  const index=new Map();
+  for(const row of project?.rows?.[register]||[]) {
+    if(row.kind==='SUMMARY'||!months.includes(periodFor(row))||!partyGstin(row.gstin)||!String(row.invoice||'').trim()) continue;
+    const key=branchTransferDocument(row,row.gstin);
+    if(!index.has(key)) index.set(key,[]);
+    index.get(key).push(row);
+  }
+  return index;
+}
+function branchTransferAmounts(a,b,fields) {
+  return a&&b&&fields.every(head=>rnd(n(a[head])-n(b[head]))===0);
+}
+function branchTransferItems(sender,project) {
+  if(!partyGstin(sender)) return [];
+  const sales=branchTransferSources(project,'Sales'),filed=branchTransferSources(project,'GSTR1');
+  const linkedDocuments=new Set(['Sales','GSTR1'].flatMap(register=>(project.rows[register]||[])
+    .filter(row=>row.originalInvoice).map(row=>JSON.stringify([partyGstin(row.gstin),String(row.originalInvoice).trim().toUpperCase()]))));
+  return [...new Set([...sales.keys(),...filed.keys()])].flatMap(key=>{
+    const [recipient,invoice,date,kind]=JSON.parse(key);
+    if(recipient.slice(2,12)!==sender.slice(2,12)||recipient.slice(0,2)===sender.slice(0,2)||!fy({date})) return [];
+    const books=sales.get(key)||[], portal=filed.get(key)||[];
+    const ordinary=kind==='INV'&&!linkedDocuments.has(JSON.stringify([recipient,invoice]))&&books.length===1&&portal.length===1&&books[0].category==='4B'&&portal[0].category==='4B'&&
+      ![books[0],portal[0]].some(row=>row.originalInvoice||row.originalDate)&&portal[0].taxable>0&&portal[0].igst>0&&
+      !n(portal[0].cgst)&&!n(portal[0].sgst)&&branchTransferAmounts(books[0],portal[0],amountColumns);
+    return [{key,sender,recipient,invoice,date,kind,books,portal,ordinary}];
+  });
+}
+function branchTransferFingerprint(item,audited) {
+  if(!item.ordinary||!Number.isFinite(audited)) return '';
+  return JSON.stringify([audited,item.sender,item.key,...[...item.books,...item.portal].map(row=>
+    [row.period,row.source,row.pos,row.eligibility,row.category,...amountColumns.map(head=>row[head]??null)])]);
+}
+function approvedBranchTransfers(project,audited) {
+  const reviews=project.branchTransferReviews||{};
+  if(!Object.values(reviews).some(review=>review?.snapshot)) return [];
+  const sender=Object.keys(db.projects).find(gstin=>db.projects[gstin]===project)||Object.values(reviews).find(review=>review?.sender)?.sender;
+  return branchTransferItems(sender,project).filter(item=>reviews[item.key]?.snapshot&&
+    reviews[item.key].snapshot===branchTransferFingerprint(item,audited));
+}
+function branchTransferContext() {
+  const audited=annualCMatrix().find(row=>row.id==='5A')?.value??null;
+  const has5D=p().manual['5D']!=null||(p().rows['Trial balance']||[]).some(row=>row.category==='5D');
+  const items=Object.entries(db.projects).filter(([gstin])=>companyKey(gstin)===companyKey(db.active))
+    .flatMap(([gstin,project])=>branchTransferItems(gstin,project))
+    .filter(item=>item.sender===db.active||item.recipient===db.active);
+  return {items,audited,has5D};
+}
+function branchTransferReceiving(item,cache) {
+  const project=db.projects[item.recipient];
+  if(!project) return {groups:[[],[],[]],status:'Receiving branch data unavailable'};
+  if(!cache.has(item.recipient)) cache.set(item.recipient,[
+    branchTransferSources(project,'Purchase',bookingPeriod),branchTransferSources(project,'GSTR2B'),
+    branchTransferSources(project,'ITC claims',claimReturnPeriod)
+  ]);
+  const key=JSON.stringify([item.sender,item.invoice,item.date,item.kind]);
+  const groups=cache.get(item.recipient).map(source=>source.get(key)||[]);
+  const labels=['Inward register','GSTR-2B','ITC claim'];
+  const status=groups.flatMap((rows,i)=>{
+    if(rows.length!==1) return [labels[i]+(rows.length?' · multiple records':' · no matching record')];
+    if(item.portal.length===1&&!branchTransferAmounts(item.portal[0],rows[0],heads)) return [labels[i]+' · tax differs'];
+    if(i<2&&item.portal.length===1&&!branchTransferAmounts(item.portal[0],rows[0],['taxable'])) return [labels[i]+' · taxable value differs'];
+    return [];
+  });
+  return {groups,status:status.join(' · ')||'Receiving records matched'};
+}
+function saveBranchTransfer(event,approve) {
+  event.preventDefault();
+  if(importInProgress||workflowBusy||window.studioClearing) return;
+  const context=branchTransferContext();
+  const form=$('branch-transfer-form');
+  const item=context.items.find(row=>row.sender===db.active&&row.key===form.dataset.key);
+  if(!item) return alert('Reopen the dispatching registration’s invoice.');
+  const data=new FormData(form),evidence=String(data.get('evidence')||'').trim(),position=String(data.get('position')||'');
+  if(!evidence||!['','included','excluded'].includes(position)) return alert('Record the audited turnover evidence.');
+  const snapshot=branchTransferFingerprint(item,context.audited);
+  if(approve&&(position!=='excluded'||!snapshot||form.dataset.snapshot!==snapshot||context.has5D||data.get('verified')!=='on')) {
+    return alert('Verify the interstate goods invoice, its treatment in audited turnover and the current Table 5D before approving.');
+  }
+  p().branchTransferReviews={...p().branchTransferReviews,[item.key]:{sender:item.sender,position,evidence,
+    snapshot:approve?snapshot:'',time:new Date().toISOString()}};
+  p().audit.push({time:new Date().toISOString(),action:approve?'Approved branch transfer for GSTR-9C Table 5D':'Saved branch transfer review',
+    new:item.invoice+' · '+position+' · '+evidence});
+  save();render();
+}
+function branchTransferReview(item,context) {
+  if(!item) return '';
+  if(item.sender!==db.active) return sheetPanel('Review '+item.invoice,'Select the dispatching GSTIN to review its Table 5D treatment.');
+  const review=p().branchTransferReviews?.[item.key]||{};
+  const snapshot=branchTransferFingerprint(item,context.audited);
+  const active=review.snapshot&&review.snapshot===snapshot&&!context.has5D;
+  const reason=context.has5D?'Table 5D already has an input or audited allocation. Reconcile this invoice within the existing working.':
+    !snapshot?'Approval requires a verified taxable outward goods invoice and an available Table 5A figure. Check the invoice and GSTIN allocation before continuing.':
+    'Table 5D candidate: ₹'+money(item.portal[0].taxable)+'. Approve only if this Schedule I value is excluded from Table 5A.';
+  return sheetPanel('Review '+item.invoice,
+    '<p>'+esc([item.sender,item.recipient,item.date].join(' · '))+'</p><p>'+esc(reason)+'</p>'+
+    (review.snapshot?'<p><strong>'+esc(active?'Included in draft Table 5D':'Evidence changed · review again')+'</strong></p>':'')+
+    '<form id="branch-transfer-form" class="registration-fields" data-key="'+esc(item.key)+'" data-snapshot="'+esc(snapshot)+
+    '" onsubmit="saveBranchTransfer(event,false)"><label>Treatment in audited turnover <select name="position">'+
+    [['','Pending verification'],['included','Already included in Table 5A'],['excluded','Excluded from Table 5A']].map(([value,label])=>
+      '<option value="'+value+'" '+(value===review.position?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
+    '<label>Audited turnover and invoice evidence <textarea name="evidence" required maxlength="500">'+esc(review.evidence||'')+'</textarea></label>'+
+    (snapshot&&!context.has5D?'<label><input type="checkbox" name="verified"> I verified this Schedule I goods transfer, the place of supply and valuation, and confirmed that the value is excluded from Table 5A and has not been included in another adjustment.</label>':'')+
+    '<div class="toolbar"><button type="submit">Save review</button>'+
+    (snapshot&&!context.has5D?'<button type="button" class="primary" onclick="saveBranchTransfer(event,true)">Approve verified Table 5D addition</button>':'')+'</div></form>');
+}
+function branchTransferReport(items) {
+  const cache=new Map();
+  const sourceValue=(group,field)=>group.length===1?group[0][field]??null:null;
+  return items.map(item=>{
+    const receiving=branchTransferReceiving(item,cache);
+    const sender=db.projects[item.sender],recipient=db.projects[item.recipient];
+    return {...item,senderName:sender?.name||'',recipientName:recipient?.name||partyNameFor({gstin:item.recipient}),
+      booksValue:sourceValue(item.books,'taxable'),filedValue:sourceValue(item.portal,'taxable'),
+      filedIgst:sourceValue(item.portal,'igst'),inwardValue:sourceValue(receiving.groups[0],'taxable'),
+      twoBValue:sourceValue(receiving.groups[1],'taxable'),inwardIgst:sourceValue(receiving.groups[0],'igst'),
+      twoBIgst:sourceValue(receiving.groups[1],'igst'),claimIgst:sourceValue(receiving.groups[2],'igst'),
+      outwardStatus:item.ordinary?'Books and GSTR-1 agree':'Review outward records',
+      receivingStatus:receiving.status,evidence:sender?.branchTransferReviews?.[item.key]?.evidence||''};
+  });
+}
+function exportBranchTransfers() {
+  if(!window.XLSX) return alert('Excel library unavailable');
+  const report=branchTransferReport(branchTransferContext().items);
+  const workbook=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook,XLSX.utils.json_to_sheet(report.map(({key,books,portal,ordinary,...row})=>row)),'Branch transfers');
+  XLSX.writeFile(workbook,'GST-Branch-Transfers-FY2025-26.xlsx');
+}
+function branchTransferPanel() {
+  if(!p()) return sheetPanel(branchTransferPage,'Select a GSTIN to review its branch transfers.');
+  if(branchTransferGST!==db.active){branchTransferGST=db.active;branchTransferSelection='';branchTransferIndex=0;}
+  const context=branchTransferContext(),total=context.items.length,count=Math.max(1,Math.ceil(total/40));
+  branchTransferIndex=Math.min(branchTransferIndex,count-1);
+  const report=branchTransferReport(context.items.slice(branchTransferIndex*40,(branchTransferIndex+1)*40));
+  const selected=context.items.find(item=>JSON.stringify([item.sender,item.key])===branchTransferSelection);
+  return sheetPanel('Interstate branch transfer candidates · FY 2025–26',
+    '<div class="toolbar"><button onclick="exportBranchTransfers()" '+(total?'':'disabled')+'>Download branch transfer Excel</button></div>'+
+    workspaceTable(report,[column('sender','Dispatch GSTIN'),column('senderName','Dispatch branch'),column('recipient','Receiving GSTIN'),
+      column('recipientName','Receiving branch'),column('invoice','Invoice'),column('date','Document date'),column('kind','Type'),
+      column('booksValue','Dispatch books taxable value',true),column('filedValue','GSTR-1 taxable value',true),
+      column('inwardValue','Inward taxable value',true),column('twoBValue','GSTR-2B taxable value',true),column('filedIgst','GSTR-1 IGST',true),
+      column('inwardIgst','Inward IGST',true),column('twoBIgst','GSTR-2B IGST',true),column('claimIgst','Claimed IGST',true),
+      column('outwardStatus','Dispatch review'),column('receivingStatus','Receiving review')],
+      'No interstate same-PAN invoices found in the available outward records.',row=>'<button data-item="'+
+      esc(JSON.stringify([row.sender,row.key]))+'" onclick="branchTransferSelection=this.dataset.item;render()">Review</button>')+
+    '<div class="toolbar"><button '+(branchTransferIndex?'':'disabled ')+'onclick="branchTransferIndex--;render()">Previous</button><span>Page '+
+    (branchTransferIndex+1)+' of '+count+'</span><button '+(branchTransferIndex+1<count?'':'disabled ')+'onclick="branchTransferIndex++;render()">Next</button></div>',
+    'Same-PAN GSTINs in different states flag candidates. Confirm the goods movement, place of supply and Schedule I valuation. The receiving branch’s actual claim is shown separately from GSTR-2B.')+
+    branchTransferReview(selected,context);
+}
+const renderBeforeBranchTransfer=render;
+render=function(){
+  if(page!==branchTransferPage) return renderBeforeBranchTransfer();
+  partyInvalidate();
+  renderWorkspaceNavigation();renderRegistrationSelectors();
+  $('view').innerHTML='<h2>Branch transfers</h2>'+branchTransferPanel();
+};
 
 startStudio();
 </script>
