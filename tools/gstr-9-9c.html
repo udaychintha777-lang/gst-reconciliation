@@ -708,10 +708,11 @@ const auditedCodes=['5A','5B','5C','5D','5E','5F','5H','5I','5J','5K','5L','5M',
 const docFields=['gstin','invoice','date','period','kind','category'];
 const taxFields=['taxable',...heads];
 types.push('Next-year adjustments');
+const gstr1FormatHelp = 'GSTR-1 accepts only the original GST Portal JSON (.json). PDF and Excel copies cannot be imported. If the download is a ZIP, extract the JSON first.';
 const registerDefinitions={
   'Next-year adjustments':{title:'Next-year return adjustments',sheet:'Next-year adjustments',fields:['gstin','invoice','date','period','category','taxable','igst','cgst','sgst','cess','interest','reference','reason'],required:['invoice','date','period','category'],help:'Use the original FY 2025-26 document date and the next-year return period. Codes: 10 additions, 11 reductions, 12 ITC reversals, 13 ITC claims, 8C eligible domestic ITC disclosure, 8H1 next-year import ITC, 14P differential tax payable and 14T differential tax paid. Confirm the applicable filing cut-off.'},
   Sales:{title:'Sales register',sheet:'Sales invoices',fields:[...docFields,...taxFields,'rate','hsn','return1Period','return3BPeriod','originalInvoice','originalDate','reason'],required:['invoice','date','period','taxable'],help:'Enter outward invoices and adjustment notes. Use the customer GSTIN where registered. Enter a GSTR-9 row code such as 4B when verified.'},
-  GSTR1:{title:'GSTR-1 outward supplies',sheet:'GSTR-1 documents',fields:[...docFields,...taxFields,'rate','hsn','originalInvoice','originalDate','filingDate'],required:['invoice','period','taxable'],help:'Upload an original portal JSON or ZIP, or use the template for classified outward documents and summaries.'},
+  GSTR1:{title:'GSTR-1 outward supplies',sheet:'GSTR-1 documents',fields:[...docFields,...taxFields,'rate','hsn','originalInvoice','originalDate','filingDate'],required:['invoice','period','taxable'],help:gstr1FormatHelp},
   Purchase:{title:'Purchase register',sheet:'Purchase invoices',fields:[...docFields,...taxFields,'eligibility','expense','ledger','paymentDate','supplierFiled','originalInvoice','reason','bookedPeriod'],required:['invoice','date','period','taxable'],help:'Enter supplier documents and each tax head. Enter the GSTIN for registered suppliers. Add ITC eligibility, expense code (14A–14Q) and payment date when available.'},
   GSTR2B:{title:'GSTR-2B inward documents',sheet:'GSTR-2B documents',fields:[...docFields,...taxFields,'eligibility','originalInvoice','originalDate','reason'],required:['gstin','invoice','date','period','taxable'],help:'Use the original GSTR-2B Excel or JSON when available. Use the template for a prepared inward-document extract.'},
   Table8A:{title:'GSTR-9 Table 8A documents',sheet:'Table 8A documents',fields:[...docFields,...taxFields,'eligibility','originalInvoice','reason'],required:['gstin','invoice','date'],help:'Prefer the original portal Table 8A ZIP. When using the template, enter the ITC considered for Table 8A, by tax head.'},
@@ -807,11 +808,10 @@ async function styledWorkbookBytes(workbook) {
       add(fill,'fgColor',{rgb:'FF'+bg});add(fill,'bgColor',{indexed:64});
       paletteAssets.set(key,{fontId,fillId});
     }
-const gstr1FormatHelp = 'GSTR-1 accepts only the original GST Portal JSON (.json). PDF and Excel copies cannot be imported. If the download is a ZIP, extract the JSON first.';
     const cacheKey=key+':'+baseId;
     if (!styleCache.has(cacheKey)) {
       const id=formats.children.length, numFmtId=baseFormats[baseId]?.getAttribute('numFmtId') || 0;
-  GSTR1:{title:'GSTR-1 outward supplies',sheet:'GSTR-1 documents',fields:[...docFields,...taxFields,'rate','hsn','originalInvoice','originalDate','filingDate'],required:['invoice','period','taxable'],help:gstr1FormatHelp},
+      const xf=add(formats,'xf',{numFmtId,...paletteAssets.get(key),borderId:0,xfId:0,applyFont:1,applyFill:1,applyAlignment:1,applyNumberFormat:1});
       add(xf,'alignment',{vertical:'center',wrapText:1});
       styleCache.set(cacheKey,id);
     }
@@ -1067,7 +1067,7 @@ async function importFiledPdf(file,owner,project) {
   const persisted=await save();
   return detail+(persisted===false?' · browser save failed':'');
 }
-async function importWorkingFiles(files) {
+async function importWorkingFiles(files,{annualSnapshot=false}={}) {
   if (importInProgress) return;
   const register = reg, project = p(), owner = db.active;
   importInProgress = true;
@@ -1076,6 +1076,7 @@ async function importWorkingFiles(files) {
     for (const file of files) {
       try {
       checkPublicFile(file);
+      if (register === 'GSTR1' && !annualSnapshot && !/\.json$/i.test(file.name)) throw Error(gstr1FormatHelp);
       if (!/\.(zip|pdf|csv|xls[xm]?|json)$/i.test(file.name)) throw Error('Unsupported file type');
       if (/\.pdf$/i.test(file.name)) {
         if (register !== 'GSTR3B' || db.active !== owner || reg !== register) throw Error('Select GSTR3B before importing a filed PDF');
@@ -1166,7 +1167,7 @@ async function importWorkingFiles(files) {
           row.rateLines=match.rateLines;
           if (row.rate==='' || row.rate==null) row.rate=match.rate;
           refreshed++;
-async function importWorkingFiles(files,{annualSnapshot=false}={}) {
+        }
         if (!refreshed) throw Error('This content has already been imported to '+register);
         project.audit.push({time:new Date().toISOString(),action:'Refresh GSTR-1 rate details',count:refreshed});
         await save();
@@ -1175,7 +1176,6 @@ async function importWorkingFiles(files,{annualSnapshot=false}={}) {
       }
       if (nativeMonthly) {
         const periods = new Set(batch.map(row=>row.period).filter(Boolean));
-      if (register === 'GSTR1' && !annualSnapshot && !/\.json$/i.test(file.name)) throw Error(gstr1FormatHelp);
         if ((project.rows[register] || []).some(row=>periods.has(row.period))) {
           throw Error('This GSTR-2B period is already present. Import one complete source per period.');
         }
@@ -1529,14 +1529,17 @@ function dataTypeSelect() {
 }
 function dataUploadPanel() {
   const info=registerDefinitions[reg], parts=registerTemplateParts(reg);
+  const jsonOnly=reg==='GSTR1';
+  const accept=jsonOnly?'.json':'.xlsx,.xls,.xlsm,.csv,.json,.zip,.pdf';
   return sheetPanel(info.title,'<div class="toolbar">'+dataTypeSelect()+
-    '<button class="primary" onclick="template()">Download Excel template</button></div>'+
-    '<label class="upload-box">Upload '+esc(info.title)+'<input type="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.json,.zip,.pdf" onchange="upload(this.files)"></label>'+
+    (jsonOnly?'':'<button class="primary" onclick="template()">Download Excel template</button>')+'</div>'+
+    '<label class="upload-box">Upload '+esc(info.title)+(jsonOnly?' (JSON only)':'')+
+    '<input type="file" multiple accept="'+accept+'" onchange="upload(this.files)"></label>'+
     '<p><strong>'+rows(reg).length.toLocaleString('en-IN')+'</strong> records in this register · <button onclick="go(\'Registers\')">View records</button></p>',info.help)+
-    sheetPanel('Template columns',parts.map(part=>'<div class="field-preview"><h4>'+esc(part.sheet)+'</h4>'+
+    (jsonOnly?'':sheetPanel('Template columns',parts.map(part=>'<div class="field-preview"><h4>'+esc(part.sheet)+'</h4>'+
       part.fields.map(key=>'<span'+(part.required.includes(key)?' class="required-field"':'')+'>'+
         esc(templateHeading(key,reg,part))+(part.required.includes(key)?' *':'')+'</span>').join('')+'</div>').join(''),
-    '* Required for this worksheet');
+    '* Required for this worksheet'));
 }
 function registerRecords() {
   const selectedPeriods=new Set(appliedPeriodScope('register'));
@@ -1628,17 +1631,14 @@ function registerPanel() {
     registerSearch='';registerPeriod='';registerGroup='';registerExtra='';registerDetail=null;registerPage=0;
     trialView=rows(reg).some(row=>row.accountCode) || !rows(reg).length?'ledger':'allocations';
   }
-  const jsonOnly=reg==='GSTR1';
-  const accept=jsonOnly?'.json':'.xlsx,.xls,.xlsm,.csv,.json,.zip,.pdf';
   if (reg==='GSTR3B') return filedReturnPanel();
-    (jsonOnly?'':'<button class="primary" onclick="template()">Download Excel template</button>')+'</div>'+
-    '<label class="upload-box">Upload '+esc(info.title)+(jsonOnly?' (JSON only)':'')+
-    '<input type="file" multiple accept="'+accept+'" onchange="upload(this.files)"></label>'+
+  const all=rows(reg), data=registerRecords(), info=registerDefinitions[reg];
+  const groups=[...new Set(all.map(row=>String(row.category || '')).filter(Boolean))].sort();
   const extraKey=registerOptionFields[reg];
-    (jsonOnly?'':sheetPanel('Template columns',parts.map(part=>'<div class="field-preview"><h4>'+esc(part.sheet)+'</h4>'+
+  const extraValues=[...new Set(all.map(row=>String(row[extraKey] || '')).filter(Boolean))].sort();
   const filters='<div class="toolbar">'+dataTypeSelect()+
     '<label>Search <input id="register-search" placeholder="Document, GSTIN, party name or account" value="'+esc(registerSearch)+
-    '* Required for this worksheet'));
+    '" onkeydown="if(event.key===\'Enter\')changeRegisterFilter(\'search\',this.value)"></label>'+
     '<button onclick="changeRegisterFilter(\'search\',$(\'register-search\').value)">Find records</button>'+
     periodPicker('register')+
     (groups.length?'<label>Classification <select onchange="changeRegisterFilter(\'group\',this.value)"><option value="">All classifications</option>'+
@@ -2186,7 +2186,7 @@ function workflowDashboard() {
     '<p>Keep each registration’s returns, review notes and drafts in its own workspace.</p>'+
     '<form class="toolbar" onsubmit="startStudioProject(event)"><label>GSTIN <input id="newid" maxlength="15" required placeholder="15-character GSTIN"></label>'+
     '<label>Legal name <input id="newname" placeholder="Legal name"></label><button class="primary">Create workspace</button></form></section>'+
-    '<section class="panel"><h3>Start from GST Portal files</h3><p>Upload a portal JSON or ZIP containing the reporting GSTIN, or a file with the GSTIN in its standard portal filename.</p>'+
+    '<section class="panel"><h3>Start from GST Portal files</h3><p>Upload a portal JSON or ZIP containing the reporting GSTIN, or a file with the GSTIN in its standard portal filename. For GSTR-1, upload the original JSON (.json) only.</p>'+
     '<input aria-label="Upload portal files" type="file" multiple accept=".json,.xlsx,.zip,.pdf" onchange="uploadPortalBatch(this.files)"></section></div>'+
     '<div class="toolbar">'+workflowButton('Open full-year sample workspace','loadSampleWorkspace()')+'</div>'+
     '<div role="status" class="studio-status">'+esc(workflowStatus)+'</div>';
@@ -2194,7 +2194,7 @@ function workflowDashboard() {
     [['Registration',db.active],['Imported records',fmt(count)],['Annual portal snapshot',project.portal9?'Loaded':'Pending'],
      ['Working drafts',project.preparedAt?'Prepared':'Pending']].map(([label,value])=>
       '<div class="panel"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>').join('')+'</div>'+
-    '<div class="studio-home"><section class="panel"><h3>Upload GST Portal files</h3><p>GSTR-1 JSON or ZIP, GSTR-2B JSON or Excel, filed GSTR-3B PDF, GSTR-9 ZIP and Table 8A ZIP.</p>'+
+    '<div class="studio-home"><section class="panel"><h3>Upload GST Portal files</h3><p>GSTR-1 accepts only the original GST Portal JSON (.json). Upload GSTR-2B as JSON or Excel, filed GSTR-3B as PDF, and GSTR-9 and Table 8A as ZIP.</p>'+
     '<input aria-label="Upload portal files" type="file" multiple accept=".json,.xlsx,.zip,.pdf" onchange="uploadPortalBatch(this.files)">'+
     workflowButton('Upload books or audited schedules',"go('Data Upload')")+'</section>'+
     '<section class="panel"><h3>Review and prepare</h3><p>Check coverage and differences before generating editable drafts.</p><div class="toolbar">'+
@@ -2242,10 +2242,15 @@ async function recognizePortalFile(file) {
     const zip = await JSZip.loadAsync(bytes);
     const files = Object.values(zip.files).filter(item=>!item.dir);
     const jsonFile = files.find(item=>/\.json$/i.test(item.name));
-    if (jsonFile) return jsonType(await jsonFile.async('string'));
+    if (jsonFile) {
+      const found = jsonType(await jsonFile.async('string'));
+      if (found.register === 'GSTR1' && !found.annual) throw Error(gstr1FormatHelp);
+      return found;
+    }
     const workbook = files.find(item=>/\.xlsx$/i.test(item.name));
     if (workbook && /_8A_/i.test(workbook.name+' '+name)) return {register:'Table8A',owner};
   }
+  if (/GSTR[-_ ]?1(?![0-9])/i.test(name)) throw Error(gstr1FormatHelp);
   throw Error('Could not identify the return type. Choose its register in Data Upload.');
 }
 async function uploadPortalBatch(selection) {
@@ -2266,7 +2271,7 @@ async function uploadPortalBatch(selection) {
         if (found.owner && found.owner!==db.active) throw Error('File GSTIN differs from the selected workspace');
         reg = found.register;
         const before = p().audit.length;
-        await upload([file]);
+        await upload([file],{annualSnapshot:found.annual});
         const outcome=lastImportResults[0];
         status.push(file.name+' · '+(outcome?outcome.status+' · '+outcome.detail:
           p().audit.length>before?'Imported':'Import not recorded'));
@@ -2285,7 +2290,7 @@ function workingReportSections() {
   const col = reportColumn;
   const results = analyseProject();
   const review = controlOverview().map(row=>({...row,note:p().decisions[row.control]?.detail || ''}));
-    '<section class="panel"><h3>Start from GST Portal files</h3><p>Upload a portal JSON or ZIP containing the reporting GSTIN, or a file with the GSTIN in its standard portal filename. For GSTR-1, upload the original JSON (.json) only.</p>'+
+  return [
     {title:'Financial-year overview',rows:summaryIndicators(),columns:[col('schedule','Form / row',110),
       col('metric','Measure',246),col('amount','Amount',120,true),col('source','Basis',297)]},
     {title:'How to read these comparisons',rows:[{note:fiscalSummaryNotes}],columns:[col('note','Basis and missing data',775)]},
@@ -2293,7 +2298,7 @@ function workingReportSections() {
     {title:'Amounts in uploaded sources',rows:sourceAmountOverview(),columns:[
       col('source','Source',199),col('records','Records',66,true),
       ...taxFields.map(key=>col(key,fieldLabels[key],101,true))]},
-    '<div class="studio-home"><section class="panel"><h3>Upload GST Portal files</h3><p>GSTR-1 accepts only the original GST Portal JSON (.json). Upload GSTR-2B as JSON or Excel, filed GSTR-3B as PDF, and GSTR-9 and Table 8A as ZIP.</p>'+
+    {title:'Source coverage',rows:sourceSummary(),columns:[col('source','Source',200),col('records','Rows',90,true),
       col('periods','Fiscal periods',160),col('coverage','Coverage',323)]},
     {title:'Findings and suggested actions',rows:results,columns:[col('priority','Priority',75),col('area','Area',180),
       col('detail','Finding',220),col('action','Suggested action',298)]},
@@ -2341,15 +2346,10 @@ render = function() {
     $('view').innerHTML = page==='Dashboard' ? workflowDashboard()+(p()?'<div class="panel"><button onclick="go(\'Advance receipts\')">Map advances to invoices</button></div>':'')+
       '<p class="muted">'+esc(privacyText)+'</p>' : workflowExports()+
       '<div class="panel"><h3>Manage browser data</h3>'+localDataActions()+'</div>';
-    if (jsonFile) {
-      const found = jsonType(await jsonFile.async('string'));
-      if (found.register === 'GSTR1' && !found.annual) throw Error(gstr1FormatHelp);
-      return found;
-    }
+    return;
   }
   workflowRender();
   if (p() && ['GSTR-9','GSTR-9C'].includes(page)) {
-  if (/GSTR[-_ ]?1(?![0-9])/i.test(name)) throw Error(gstr1FormatHelp);
     const form=page==='GSTR-9'?'9':'9C';
     $('view').querySelector('h2').insertAdjacentHTML('afterend','<div class="toolbar">'+
       workflowButton('Auto-fill GSTR-9 & GSTR-9C','prepareStudioDrafts()',true)+
@@ -2370,7 +2370,7 @@ function workspaceArchive() {
     const request=indexedDB.open('gst-studio',1);
     request.onupgradeneeded=()=>request.result.createObjectStore('workspaces');
     request.onsuccess=()=>{
-        await upload([file],{annualSnapshot:found.annual});
+      const connection=request.result;
       connection.onversionchange=()=>{connection.close();archiveOpen=undefined;};
       resolve(connection);
     };
@@ -4020,6 +4020,7 @@ const guideSections=[
     ['Switch registrations','In the header, select the company. For a single GSTIN, the State / UT and GSTIN fill automatically. For multiple registrations, select the State / UT. If that state has more than one GSTIN, select the required GSTIN. You can also select a GSTIN directly. Check the active registration before uploading, editing or exporting. Registration details appear in reports. Each GSTIN has its own records and figures.']
   ]],
   ['Data Upload',[
+    ['Import GSTR-1',gstr1FormatHelp],
     ['Choose the data type','Select the register first. Use Download Excel template for accounting records and prepared summaries. Keep the original sheet names and headers, and follow the workbook Instructions sheet.'],
     ['Prepare dates and amounts','Use YYYY-MM-DD for dates and YYYY-MM for return and booking periods. Enter INR amounts as numbers under the correct tax heads. Use negative amounts for credit notes and follow the special sign rules in the reversal template. For invoice registers, enter the supplier or customer GSTIN as indicated.'],
     ['Check the batch results','Review the imported, skipped or failed status against each file. Compare source totals and period coverage in Registers. A file accepted by the importer still needs a completeness check. Use one complete GSTR-2B source per period.'],
@@ -4071,7 +4072,7 @@ const guideSections=[
   ]]
 ];
 const guidePortalFiles=[
-  ['GSTR-1','Original GST Portal JSON or ZIP', 'Outward return documents and summaries. Retain the original invoice references and check the filing period.'],
+  ['GSTR-1','Original GST Portal JSON (.json) only', gstr1FormatHelp+' Check the filing period before uploading.'],
   ['GSTR-2B','Original Excel or JSON', 'Inward documents and ITC. Import one complete source per period.'],
   ['Filed GSTR-3B','Original text PDF', 'Keep the original filename ending in MMYYYY.pdf. Compare parsed tables and payments with the filed PDF.'],
   ['GSTR-9 annual data','Original annual JSON or ZIP', 'Use the Dashboard importer to load the annual snapshot for the selected GSTIN and FY.'],
@@ -4079,7 +4080,7 @@ const guidePortalFiles=[
 ];
 function guideDataFormats() {
   const portal=guidePortalFiles.map(item=>'<tr>'+item.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>').join('');
-  const templates=Object.entries(registerDefinitions).map(([register,definition])=>
+  const templates=Object.entries(registerDefinitions).filter(([register])=>register!=='GSTR1').map(([register,definition])=>
     '<details class="guide-template"><summary>'+esc(register)+' worksheet details</summary><p>'+esc(definition.help)+'</p>'+
     registerTemplateParts(register).map(part=>'<h5>'+esc(part.sheet)+'</h5><p><strong>Required fields</strong><br>'+
       esc(part.required.map(key=>templateHeading(key,register,part)).join(', '))+'</p><p><strong>All template columns</strong><br>'+
@@ -4119,7 +4120,6 @@ function renderRegistrationSelectors() {
   const active=records.find(item=>item.gstin===db.active);
   if (active) {
     companySelection=active.company;
-    ['Import GSTR-1',gstr1FormatHelp],
     stateSelection=active.state;
   } else if (companySelection && !records.some(item=>item.company===companySelection)) {
     companySelection='';
@@ -4171,7 +4171,7 @@ studioStyles.textContent+='.registration-pickers{display:flex;flex-wrap:wrap;gap
 
 
 const advancePage='Advance receipts';
-  ['GSTR-1','Original GST Portal JSON (.json) only', gstr1FormatHelp+' Check the filing period before uploading.'],
+const advanceHeads=['taxable',...heads];
 pages.splice(pages.indexOf('Registers')+1,0,advancePage);
 let advanceSelection='',advanceSearch='';
 const advanceRecords=(project=p())=>project?.advanceReceipts || [];
@@ -4179,7 +4179,7 @@ const advanceCents=value=>Math.round(Number(value || 0)*100);
 const advanceAmounts=callback=>Object.fromEntries(advanceHeads.map(field=>[field,callback(field)]));
 function advanceBalance(receipt) {
   return advanceAmounts(field=>(advanceCents(receipt[field])-receipt.links.reduce((sum,link)=>sum+advanceCents(link[field]),0))/100);
-  const templates=Object.entries(registerDefinitions).filter(([register])=>register!=='GSTR1').map(([register,definition])=>
+}
 function advanceSummary(project) {
   const all=advanceRecords(project);
   const pending=all.filter(row=>!row.paymentDate || !row.invoiceStatus ||
@@ -4879,6 +4879,7 @@ render=function(){
 /* Phase 2A: file selection review and advisory register quality checks. */
 function uxFilePreflight(file,register,maxBytes){
   const name=String(file?.name||''),size=Number(file?.size);
+  if(register==='GSTR1'&&!/\.json$/i.test(name))return gstr1FormatHelp;
   if(!Number.isFinite(size)||size<=0)return 'Empty or unreadable file';
   if(size>maxBytes)return 'Exceeds 50 MB limit';
   if(!/\.(zip|pdf|csv|xls[xm]?|json)$/i.test(name))return 'Unsupported extension';
@@ -4978,7 +4979,6 @@ function uxMapGuess(headers,fields,labels,aliases){
     const matches=headers.map((v,i)=>accepted.has(uxMapKey(v))?i:-1).filter(i=>i>=0&&!used.has(i));
     if(matches.length===1){mapping[field]=matches[0];used.add(matches[0]);}
   }
-  if(register==='GSTR1'&&!/\.json$/i.test(name))return gstr1FormatHelp;
   return mapping;
 }
 function uxMapAmount(v){
@@ -5115,7 +5115,7 @@ async function uxMapImport(){
   uxMapBusy=true;
   try{
     checkPublicFile(file);
-    await upload([file]);
+    await upload([file],{annualSnapshot:found.annual});
     const result=lastImportResults.find(item=>item.file===file.name);
     if(result?.status==='Imported'||result?.status==='Skipped'){uxMapState=null;uxMapError='';}
     else{uxMapError=result?.detail||'Import did not complete. Review the last import batch.';}
@@ -5124,6 +5124,7 @@ async function uxMapImport(){
 }
 function uxMapSuggestion(message){
   const t=String(message||'');
+  if(t===gstr1FormatHelp)return 'Download the GSTR-1 JSON for the relevant return period from the GST Portal.';
   if(/already (?:been )?(?:imported|present|exists)/i.test(t))return 'Review existing register records or select the correct return period. Do not import the same data twice.';
   if(/GSTIN|registration/i.test(t))return 'Select the correct registration and verify the GSTIN in the original source; do not alter a portal download.';
   if(/financial year|period|next-year/i.test(t))return 'Verify the invoice date, return month and selected FY. Retain genuine cross-year evidence.';
@@ -5214,7 +5215,7 @@ function threeWayReview(sourceRows,coverage,selectedPeriods) {
       if(group.length>1) flags.push(i===2?'Repeated claim entries':'Multiple rows in '+threeWayLabels[i]);
     });
     const singles=groups.filter(group=>group.length===1).map(group=>group[0]);
-    await upload([file],{annualSnapshot:found.annual});
+    if(singles.length>1 && heads.some(head=>singles.some(row=>Math.abs(n(row[head])-n(singles[0][head]))>1))) flags.push('Tax-head difference');
     if(groups.some((group,i)=>group.some(row=>!threeWayPeriods[i](row)))) flags.push('Source month unavailable');
     if(new Set(periods.flat()).size>1) flags.push('Timing difference');
     return {...document,periods,flags,status:flags.join(' · ')||'Matched'};
@@ -5223,7 +5224,6 @@ function threeWayReview(sourceRows,coverage,selectedPeriods) {
 
 function threeWayData() {
   const periods=appliedPeriodScope('reconciliation');
-  if(t===gstr1FormatHelp)return 'Download the GSTR-1 JSON for the relevant return period from the GST Portal.';
   const sources=threeWayRegisters.map(rows);
   const coverage=sources.map(records=>records.some(row=>row.kind!=='SUMMARY'));
   const documents=threeWayReview(sources,coverage,periods);
