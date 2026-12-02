@@ -56,7 +56,7 @@ header small { color:#d9e5f5; }
   <h2 id="annual-overview-title">Prepare your GST annual return for FY 2025–26</h2>
   <p>Use this free browser-based tool to prepare <strong>Form GSTR-9</strong>, the GST annual return, and <strong>Form GSTR-9C</strong>, the reconciliation statement where applicable. Work separately for each GSTIN and review the figures before entering them on the GST Portal.</p>
   <div class="annual-overview-grid">
-    <section><h3>Import books and GST Portal data</h3><p>Download Excel templates for sales, purchases, ITC claims and trial balance. Import supported GSTR-1, GSTR-2B, filed GSTR-3B PDFs, the GSTR-9 annual snapshot and Table 8A files.</p></section>
+    <section><h3>Import books and GST Portal data</h3><p>Download Excel templates for sales, purchases, ITC claims and trial balance. Import GSTR-1 JSON, supported GSTR-2B files, filed GSTR-3B PDFs, the GSTR-9 annual snapshot and Table 8A files.</p></section>
     <section><h3>Investigate differences</h3><p>Compare invoices, monthly return totals and annual figures. Review turnover, outward tax, ITC, reverse charge and subsequent-year adjustments. Check the supporting records before accepting a suggested figure.</p></section>
     <section><h3>Review drafts and export reports</h3><p>Auto-fill and edit supported GSTR-9 and GSTR-9C tables. Download draft PDFs for manual portal entry and an Excel workbook with linked workings and source evidence.</p></section>
     <section><h3>Keep GST records in your browser</h3><p>The Studio processes records locally and saves workspaces in IndexedDB. It does not require GST Portal credentials or cloud storage. Use Export centre to back up or clear your workspace.</p></section>
@@ -807,10 +807,11 @@ async function styledWorkbookBytes(workbook) {
       add(fill,'fgColor',{rgb:'FF'+bg});add(fill,'bgColor',{indexed:64});
       paletteAssets.set(key,{fontId,fillId});
     }
+const gstr1FormatHelp = 'GSTR-1 accepts only the original GST Portal JSON (.json). PDF and Excel copies cannot be imported. If the download is a ZIP, extract the JSON first.';
     const cacheKey=key+':'+baseId;
     if (!styleCache.has(cacheKey)) {
       const id=formats.children.length, numFmtId=baseFormats[baseId]?.getAttribute('numFmtId') || 0;
-      const xf=add(formats,'xf',{numFmtId,...paletteAssets.get(key),borderId:0,xfId:0,applyFont:1,applyFill:1,applyAlignment:1,applyNumberFormat:1});
+  GSTR1:{title:'GSTR-1 outward supplies',sheet:'GSTR-1 documents',fields:[...docFields,...taxFields,'rate','hsn','originalInvoice','originalDate','filingDate'],required:['invoice','period','taxable'],help:gstr1FormatHelp},
       add(xf,'alignment',{vertical:'center',wrapText:1});
       styleCache.set(cacheKey,id);
     }
@@ -1165,7 +1166,7 @@ async function importWorkingFiles(files) {
           row.rateLines=match.rateLines;
           if (row.rate==='' || row.rate==null) row.rate=match.rate;
           refreshed++;
-        }
+async function importWorkingFiles(files,{annualSnapshot=false}={}) {
         if (!refreshed) throw Error('This content has already been imported to '+register);
         project.audit.push({time:new Date().toISOString(),action:'Refresh GSTR-1 rate details',count:refreshed});
         await save();
@@ -1174,6 +1175,7 @@ async function importWorkingFiles(files) {
       }
       if (nativeMonthly) {
         const periods = new Set(batch.map(row=>row.period).filter(Boolean));
+      if (register === 'GSTR1' && !annualSnapshot && !/\.json$/i.test(file.name)) throw Error(gstr1FormatHelp);
         if ((project.rows[register] || []).some(row=>periods.has(row.period))) {
           throw Error('This GSTR-2B period is already present. Import one complete source per period.');
         }
@@ -1626,14 +1628,17 @@ function registerPanel() {
     registerSearch='';registerPeriod='';registerGroup='';registerExtra='';registerDetail=null;registerPage=0;
     trialView=rows(reg).some(row=>row.accountCode) || !rows(reg).length?'ledger':'allocations';
   }
+  const jsonOnly=reg==='GSTR1';
+  const accept=jsonOnly?'.json':'.xlsx,.xls,.xlsm,.csv,.json,.zip,.pdf';
   if (reg==='GSTR3B') return filedReturnPanel();
-  const all=rows(reg), data=registerRecords(), info=registerDefinitions[reg];
-  const groups=[...new Set(all.map(row=>String(row.category || '')).filter(Boolean))].sort();
+    (jsonOnly?'':'<button class="primary" onclick="template()">Download Excel template</button>')+'</div>'+
+    '<label class="upload-box">Upload '+esc(info.title)+(jsonOnly?' (JSON only)':'')+
+    '<input type="file" multiple accept="'+accept+'" onchange="upload(this.files)"></label>'+
   const extraKey=registerOptionFields[reg];
-  const extraValues=[...new Set(all.map(row=>String(row[extraKey] || '')).filter(Boolean))].sort();
+    (jsonOnly?'':sheetPanel('Template columns',parts.map(part=>'<div class="field-preview"><h4>'+esc(part.sheet)+'</h4>'+
   const filters='<div class="toolbar">'+dataTypeSelect()+
     '<label>Search <input id="register-search" placeholder="Document, GSTIN, party name or account" value="'+esc(registerSearch)+
-    '" onkeydown="if(event.key===\'Enter\')changeRegisterFilter(\'search\',this.value)"></label>'+
+    '* Required for this worksheet'));
     '<button onclick="changeRegisterFilter(\'search\',$(\'register-search\').value)">Find records</button>'+
     periodPicker('register')+
     (groups.length?'<label>Classification <select onchange="changeRegisterFilter(\'group\',this.value)"><option value="">All classifications</option>'+
@@ -2280,7 +2285,7 @@ function workingReportSections() {
   const col = reportColumn;
   const results = analyseProject();
   const review = controlOverview().map(row=>({...row,note:p().decisions[row.control]?.detail || ''}));
-  return [
+    '<section class="panel"><h3>Start from GST Portal files</h3><p>Upload a portal JSON or ZIP containing the reporting GSTIN, or a file with the GSTIN in its standard portal filename. For GSTR-1, upload the original JSON (.json) only.</p>'+
     {title:'Financial-year overview',rows:summaryIndicators(),columns:[col('schedule','Form / row',110),
       col('metric','Measure',246),col('amount','Amount',120,true),col('source','Basis',297)]},
     {title:'How to read these comparisons',rows:[{note:fiscalSummaryNotes}],columns:[col('note','Basis and missing data',775)]},
@@ -2288,7 +2293,7 @@ function workingReportSections() {
     {title:'Amounts in uploaded sources',rows:sourceAmountOverview(),columns:[
       col('source','Source',199),col('records','Records',66,true),
       ...taxFields.map(key=>col(key,fieldLabels[key],101,true))]},
-    {title:'Source coverage',rows:sourceSummary(),columns:[col('source','Source',200),col('records','Rows',90,true),
+    '<div class="studio-home"><section class="panel"><h3>Upload GST Portal files</h3><p>GSTR-1 accepts only the original GST Portal JSON (.json). Upload GSTR-2B as JSON or Excel, filed GSTR-3B as PDF, and GSTR-9 and Table 8A as ZIP.</p>'+
       col('periods','Fiscal periods',160),col('coverage','Coverage',323)]},
     {title:'Findings and suggested actions',rows:results,columns:[col('priority','Priority',75),col('area','Area',180),
       col('detail','Finding',220),col('action','Suggested action',298)]},
@@ -2336,10 +2341,15 @@ render = function() {
     $('view').innerHTML = page==='Dashboard' ? workflowDashboard()+(p()?'<div class="panel"><button onclick="go(\'Advance receipts\')">Map advances to invoices</button></div>':'')+
       '<p class="muted">'+esc(privacyText)+'</p>' : workflowExports()+
       '<div class="panel"><h3>Manage browser data</h3>'+localDataActions()+'</div>';
-    return;
+    if (jsonFile) {
+      const found = jsonType(await jsonFile.async('string'));
+      if (found.register === 'GSTR1' && !found.annual) throw Error(gstr1FormatHelp);
+      return found;
+    }
   }
   workflowRender();
   if (p() && ['GSTR-9','GSTR-9C'].includes(page)) {
+  if (/GSTR[-_ ]?1(?![0-9])/i.test(name)) throw Error(gstr1FormatHelp);
     const form=page==='GSTR-9'?'9':'9C';
     $('view').querySelector('h2').insertAdjacentHTML('afterend','<div class="toolbar">'+
       workflowButton('Auto-fill GSTR-9 & GSTR-9C','prepareStudioDrafts()',true)+
@@ -2360,7 +2370,7 @@ function workspaceArchive() {
     const request=indexedDB.open('gst-studio',1);
     request.onupgradeneeded=()=>request.result.createObjectStore('workspaces');
     request.onsuccess=()=>{
-      const connection=request.result;
+        await upload([file],{annualSnapshot:found.annual});
       connection.onversionchange=()=>{connection.close();archiveOpen=undefined;};
       resolve(connection);
     };
@@ -4109,6 +4119,7 @@ function renderRegistrationSelectors() {
   const active=records.find(item=>item.gstin===db.active);
   if (active) {
     companySelection=active.company;
+    ['Import GSTR-1',gstr1FormatHelp],
     stateSelection=active.state;
   } else if (companySelection && !records.some(item=>item.company===companySelection)) {
     companySelection='';
@@ -4160,7 +4171,7 @@ studioStyles.textContent+='.registration-pickers{display:flex;flex-wrap:wrap;gap
 
 
 const advancePage='Advance receipts';
-const advanceHeads=['taxable',...heads];
+  ['GSTR-1','Original GST Portal JSON (.json) only', gstr1FormatHelp+' Check the filing period before uploading.'],
 pages.splice(pages.indexOf('Registers')+1,0,advancePage);
 let advanceSelection='',advanceSearch='';
 const advanceRecords=(project=p())=>project?.advanceReceipts || [];
@@ -4168,7 +4179,7 @@ const advanceCents=value=>Math.round(Number(value || 0)*100);
 const advanceAmounts=callback=>Object.fromEntries(advanceHeads.map(field=>[field,callback(field)]));
 function advanceBalance(receipt) {
   return advanceAmounts(field=>(advanceCents(receipt[field])-receipt.links.reduce((sum,link)=>sum+advanceCents(link[field]),0))/100);
-}
+  const templates=Object.entries(registerDefinitions).filter(([register])=>register!=='GSTR1').map(([register,definition])=>
 function advanceSummary(project) {
   const all=advanceRecords(project);
   const pending=all.filter(row=>!row.paymentDate || !row.invoiceStatus ||
@@ -4967,6 +4978,7 @@ function uxMapGuess(headers,fields,labels,aliases){
     const matches=headers.map((v,i)=>accepted.has(uxMapKey(v))?i:-1).filter(i=>i>=0&&!used.has(i));
     if(matches.length===1){mapping[field]=matches[0];used.add(matches[0]);}
   }
+  if(register==='GSTR1'&&!/\.json$/i.test(name))return gstr1FormatHelp;
   return mapping;
 }
 function uxMapAmount(v){
@@ -5202,7 +5214,7 @@ function threeWayReview(sourceRows,coverage,selectedPeriods) {
       if(group.length>1) flags.push(i===2?'Repeated claim entries':'Multiple rows in '+threeWayLabels[i]);
     });
     const singles=groups.filter(group=>group.length===1).map(group=>group[0]);
-    if(singles.length>1 && heads.some(head=>singles.some(row=>Math.abs(n(row[head])-n(singles[0][head]))>1))) flags.push('Tax-head difference');
+    await upload([file],{annualSnapshot:found.annual});
     if(groups.some((group,i)=>group.some(row=>!threeWayPeriods[i](row)))) flags.push('Source month unavailable');
     if(new Set(periods.flat()).size>1) flags.push('Timing difference');
     return {...document,periods,flags,status:flags.join(' · ')||'Matched'};
@@ -5211,6 +5223,7 @@ function threeWayReview(sourceRows,coverage,selectedPeriods) {
 
 function threeWayData() {
   const periods=appliedPeriodScope('reconciliation');
+  if(t===gstr1FormatHelp)return 'Download the GSTR-1 JSON for the relevant return period from the GST Portal.';
   const sources=threeWayRegisters.map(rows);
   const coverage=sources.map(records=>records.some(row=>row.kind!=='SUMMARY'));
   const documents=threeWayReview(sources,coverage,periods);
