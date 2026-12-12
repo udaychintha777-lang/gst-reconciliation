@@ -108,16 +108,40 @@ def update_index(articles):
     INDEX_FILE.write_text(text,encoding="utf-8")
     return len(articles)
 
+RULE_REFERENCE_ONLY = "This automatically generated page does not invent or reproduce unverified statutory wording."
+AD_SCRIPT = re.compile(
+    r'<script\b[^>]*\bsrc=["\']https://pagead2\.googlesyndication\.com/pagead/js/adsbygoogle\.js[^"\']*["\'][^>]*>\s*</script>',
+    re.I,
+)
+ROBOTS_TAG = re.compile(r'<meta\b[^>]*\bname=["\']robots["\'][^>]*>\s*', re.I)
+
+
+def prepare_rule_references(root):
+    """Keep navigation-only rule records available without ads or indexing."""
+    references = set()
+    for path in (root / "gst-rules").glob("rule-*.html"):
+        original = path.read_bytes().decode("utf-8")
+        if RULE_REFERENCE_ONLY not in original:
+            continue
+        references.add(path)
+        page = AD_SCRIPT.sub("", original)
+        page = ROBOTS_TAG.sub("", page)
+        page = page.replace("</head>", '<meta name="robots" content="noindex,follow">\n</head>', 1)
+        if page != original:
+            path.write_bytes(page.encode("utf-8"))
+    return references
+
+
 def should_include(path):
     if path.suffix.lower()!=".html":return False
     if any(x in path.name.lower() for x in EXCLUDE_PATTERNS):return False
     if {p.lower() for p in path.relative_to(ROOT).parts}&IGNORE_DIRS:return False
     return True
 
-def make_sitemap():
+def make_sitemap(references):
     urls=set()
     for p in ROOT.rglob("*.html"):
-        if should_include(p):
+        if p not in references and should_include(p):
             rel=p.relative_to(ROOT).as_posix()
             urls.add(SITE+"/" if rel=="index.html" else SITE+"/"+quote(rel,safe="/-_.~"))
     today=datetime.date.today().isoformat()
@@ -137,6 +161,6 @@ def main():
         a=parse_article(p)
         if a:articles.append(a)
     print(f"Generated articles.html with {update_index(articles)} article(s).")
-    print(f"Generated sitemap.xml with {make_sitemap()} URL(s).")
+    print(f"Generated sitemap.xml with {make_sitemap(prepare_rule_references(ROOT))} URL(s).")
 
 if __name__=="__main__":main()
