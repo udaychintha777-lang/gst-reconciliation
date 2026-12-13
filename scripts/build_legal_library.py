@@ -11,6 +11,7 @@ This is a SAFE first-stage script:
 from pathlib import Path
 from html.parser import HTMLParser
 import json
+from html import unescape
 import re
 import datetime
 
@@ -157,6 +158,21 @@ def main():
 
             meta, title = parse_html(path)
             items.append(detect_item(folder, path, meta, title))
+
+    schedules_page = ROOT / "schedules.html"
+    if schedules_page.is_file():
+        for anchor, number, title in re.findall(
+            r'<section class="legal-panel" id="(schedule-[1-3])"><h2>Schedule (I{1,3}) — ([^<]+)</h2>',
+            schedules_page.read_text(encoding="utf-8"),
+        ):
+            items.append({
+                "title": unescape(title),
+                "url": "/schedules.html#" + anchor,
+                "category": "Schedules",
+                "source_file": "schedules.html",
+                "type": "schedule",
+                "number": number,
+            })
 
     def sort_key(x):
         category_order = {

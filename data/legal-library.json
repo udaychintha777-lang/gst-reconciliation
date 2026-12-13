@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T16:33:17+00:00",
+  "generated_at": "2026-12-13T17:00:42+00:00",
   "version": 1,
   "items": [
     {
@@ -3445,6 +3445,30 @@
       "source_file": "gst-rules/rule-164.html",
       "type": "gst-rule",
       "number": "164"
+    },
+    {
+      "title": "Activities treated as supply without consideration",
+      "url": "/schedules.html#schedule-1",
+      "category": "Schedules",
+      "source_file": "schedules.html",
+      "type": "schedule",
+      "number": "I"
+    },
+    {
+      "title": "Classification as supply of goods or services",
+      "url": "/schedules.html#schedule-2",
+      "category": "Schedules",
+      "source_file": "schedules.html",
+      "type": "schedule",
+      "number": "II"
+    },
+    {
+      "title": "Activities treated as neither supply of goods nor supply of services",
+      "url": "/schedules.html#schedule-3",
+      "category": "Schedules",
+      "source_file": "schedules.html",
+      "type": "schedule",
+      "number": "III"
     }
   ],
   "counts": {
@@ -3453,6 +3477,6 @@
     "notifications": 0,
     "circulars": 0,
     "orders": 0,
-    "schedules": 0
+    "schedules": 3
   }
 }

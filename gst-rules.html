@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="GST Rules Legal Library — Central Goods and Services Tax Rules, 2017. Search and browse Rule-wise provisions, chapters and detailed Rule pages.">
-<title>GST Rules | GST Legal Library | GSTReconciliation.in</title>
+<meta name="description" content="Browse CGST Rules in numerical order, with direct links and a number or title filter.">
+<title>GST Rules | GST Reconciliation</title>
 <link rel="stylesheet" href="/styles.css">
 <style>
 :root{
@@ -81,7 +81,16 @@ input:focus,select:focus{border-color:#8ab0ed;box-shadow:0 0 0 3px rgba(23,105,2
   .controls{grid-template-columns:1fr}.results-head{align-items:flex-start;flex-direction:column}
 }
 </style>
-<!-- Google Analytics 4 -->
+<style>
+@media(max-width:760px){.site-header .nav{flex-wrap:wrap;padding-block:12px;gap:8px}.site-header .navlinks{display:flex;flex-wrap:wrap;gap:12px}.container{width:100%;padding-inline:16px}}
+.legal-list{background:#fff;border:1px solid #dfe7ef;border-radius:12px;overflow:hidden;margin:16px 0 30px}
+.legal-row{display:grid;grid-template-columns:105px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 16px;border-top:1px solid #edf1f5;color:#173b62;text-decoration:none}
+.legal-row:first-child{border-top:0}.legal-row:hover,.legal-row:focus-visible{background:#edf5fd}.legal-row[hidden]{display:none}
+.legal-number{font-weight:800;color:#164f8d}.legal-name{font-weight:650;overflow-wrap:anywhere}.legal-action{font-size:.9rem;color:#145c9e}.legal-history{display:block;font-size:.83rem;color:#6b4a21}.legal-panel{background:#fff;border:1px solid #dfe7ef;border-radius:12px;padding:clamp(16px,3vw,28px);margin:18px 0;scroll-margin-top:18px}
+.legal-search{display:block;width:100%;font:inherit;padding:11px 14px;border:1px solid #aabcce;border-radius:8px}.legal-filter-label{display:block;font-weight:750;margin-bottom:8px}
+@media(max-width:620px){.legal-row{grid-template-columns:86px minmax(0,1fr);gap:9px;padding-inline:12px}.legal-action{display:none}}
+</style>
+<link rel="canonical" href="https://gstreconciliation.in/gst-rules.html"><!-- Google Analytics 4 -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-NBKTXWJ20G"></script>
 <script>
 window.dataLayer=window.dataLayer||[];
@@ -95,136 +104,233 @@ gtag('config','G-NBKTXWJ20G');
   src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8493595246856929"
   crossorigin="anonymous"></script>
 
-<style>
-/* GST Reconciliation site-wide width standard — matches homepage exactly. */
-.wrap,
-.legal-wrap,
-.rule-wrap,
-.section-wrap,
-.section-page-wrap,
-.legal-container,
-.legal-page-wrap,
-.site-container,
-main.container,
-header .container,
-.hero .container,
-footer .container {
-  width: min(1400px, calc(100% - 64px));
-  max-width: none;
-  margin-left: auto;
-  margin-right: auto;
-  box-sizing: border-box;
-}
-</style>
-
-<style>
-/* gst-rules-numeric-sort-v2 */
-</style>
-<script>
-(function(){
-  function gstRuleSortValue(v){
-    const s=String(v ?? "").replace(/^rule[-_ ]?/i,"").trim().toUpperCase();
-    const m=s.match(/^(\d+)([A-Z]*)/);
-    if(!m) return [999999,s];
-    const n=parseInt(m[1],10);
-    const suffix=m[2]||"";
-    return [n,suffix];
-  }
-  window.gstSortRulesNumerically=function(arr){
-    return [...arr].sort((a,b)=>{
-      const av=gstRuleSortValue(a.number ?? a.rule_number ?? a.id);
-      const bv=gstRuleSortValue(b.number ?? b.rule_number ?? b.id);
-      if(av[0]!==bv[0]) return av[0]-bv[0];
-      return av[1].localeCompare(bv[1],undefined,{numeric:true});
-    });
-  };
-})();
-</script>
-
-
-<link rel="stylesheet" href="/assets/gst-annual-campaign.css"><script defer src="/assets/gst-annual-campaign.js"></script>
-</head>
-<body>
-
-<header class="site-header">
+</head><body><header class="site-header">
   <div class="container nav">
-    <a class="brand" href="https://gstreconciliation.in/" aria-label="GST Reconciliation Home">GST<span>Reconciliation</span></a>
+    <a class="brand" href="/" aria-label="GST Reconciliation Home">GST<span>Reconciliation</span></a>
     <nav class="navlinks" aria-label="Main navigation">
-      <a href="https://gstreconciliation.in/">Home</a>
+      <a href="/">Home</a>
       <a href="/reconciliation.html">Reconciliation</a>
       <a href="/articles.html">Articles</a>
       <a href="/gst-act.html">GST Act</a>
-      <a class="active" href="/gst-rules.html">GST Rules</a>
+      <a href="/gst-rules.html">GST Rules</a>
+      <a href="/schedules.html">Schedules</a>
     </nav>
   </div>
 </header>
 
-<section class="hero">
-  <div class="container">
-    <div class="hero-box">
-      <div class="breadcrumb"><a href="/gst-act.html">GST Legal Library</a> &nbsp;›&nbsp; GST Rules</div>
-      <div class="eyebrow">Comprehensive • Updated • Practical</div>
-      <h1>GST Rules</h1>
-      <p class="hero-copy">A searchable, Rule-wise reference to the Central Goods and Services Tax Rules, 2017. Browse chapter by chapter, search by Rule number or title, and open each available Rule's dedicated explanation.</p>
-
-      <div class="stats">
-        <div class="stat"><strong id="listedCount">213</strong><span>Individual Rule entries listed</span></div>
-        <div class="stat"><strong id="currentCount">196</strong><span>Current / named entries</span></div>
-        <div class="stat"><strong id="omittedCount">17</strong><span>Omitted / historical</span></div>
-        <div class="stat"><strong id="sourceCount">214</strong><span>Rules reported in source collection</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<main class="container">
-
-  <section class="section">
-    <div class="section-head">
-      <h2>Explore GST Rules</h2>
-      <p class="section-sub">Search and browse the individually listed Rules of the Central Goods and Services Tax Rules, 2017.</p>
-    </div>
-
-    <div class="search-panel">
-      <div class="controls">
-        <input id="search" type="search" placeholder="Search exact Rule number, title or chapter…" autocomplete="off">
-        <select id="chapter"><option value="">All chapters</option></select>
-      </div>
-      <div class="results-head">
-        <strong id="resultLabel">Loading Rules…</strong>
-        <span>Available Rule pages open directly; pages not yet created are marked accordingly.</span>
-      </div>
-    </div>
-
-    <div id="content"></div>
-    <div id="empty" class="empty" style="display:none">No matching Rule found.</div>
-  </section>
-
-  <section class="section">
-    <div class="section-head">
-      <h2>GST Rules — Rule Wise Guide</h2>
-      <p class="section-sub">Each Rule will have its own HTML page in the <code>gst-rules</code> folder. Adding a new Rule page and pushing it to GitHub will make it available through this library without changing the index.</p>
-    </div>
-    <div class="info-grid">
-      <div class="info-box"><h3>Rule-wise navigation</h3><p>Open an available Rule directly and move through the Rules using the dedicated pages.</p></div>
-      <div class="info-box"><h3>Chapter-wise research</h3><p>Filter the library by the chapter in which the Rule appears in the current master index.</p></div>
-      <div class="info-box"><h3>Search-friendly</h3><p>Search using a Rule number, lettered Rule number, title or chapter name.</p></div>
-      <div class="info-box"><h3>Automatic expansion</h3><p>New HTML Rule pages can be added to the folder, committed and pushed without redesigning this page.</p></div>
-    </div>
-  </section>
-
-  <section class="section">
-    <div class="section-head">
-      <h2>Source & Legal Notice</h2>
-    </div>
-    <div class="notice">
-      This library uses the individually identifiable Rule entries in the current India Code 2.0 record for the Central Goods and Services Tax Rules, 2017. The source collection currently reports 214 Rules while 213 individual Rule entries are listed on the page; this library does not invent an additional unverified Rule. Some listed entries are marked omitted/historical and are displayed with that status. Always verify the applicable Act, Rules, notifications, circulars and Gazette publications for the relevant tax period before relying on a provision.
-    </div>
-  </section>
-
-</main>
-
-<footer class="site-footer">
+<section class="hero"><div class="container"><div class="hero-box"><div class="breadcrumb"><a href="/gst-act.html">GST Legal Library</a></div><h1>GST Rules</h1><p class="hero-copy">Browse the Central Goods and Services Tax Rules, 2017 in rule-number order.</p></div></div></section><main class="container"><section class="section"><label class="legal-filter-label" for="rule-search">Find a rule</label><input class="legal-search" id="rule-search" type="search" placeholder="Enter a rule number or title"><p id="rule-count" aria-live="polite">213 rules shown</p><div class="legal-list"><a class="legal-row" data-rule="1" href="/gst-rules/rule-1.html"><span class="legal-number">Rule 1</span><span class="legal-name">Short title and commencement<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="2" href="/gst-rules/rule-2.html"><span class="legal-number">Rule 2</span><span class="legal-name">Definitions</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="3" href="/gst-rules/rule-3.html"><span class="legal-number">Rule 3</span><span class="legal-name">Intimation for composition levy</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="4" href="/gst-rules/rule-4.html"><span class="legal-number">Rule 4</span><span class="legal-name">Effective date for composition levy</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="5" href="/gst-rules/rule-5.html"><span class="legal-number">Rule 5</span><span class="legal-name">Conditions and restrictions for composition levy</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="6" href="/gst-rules/rule-6.html"><span class="legal-number">Rule 6</span><span class="legal-name">Validity of composition levy</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="7" href="/gst-rules/rule-7.html"><span class="legal-number">Rule 7</span><span class="legal-name">Rate of tax of the composition levy</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="8" href="/gst-rules/rule-8.html"><span class="legal-number">Rule 8</span><span class="legal-name">Application for registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="9" href="/gst-rules/rule-9.html"><span class="legal-number">Rule 9</span><span class="legal-name">Verification of the application and approval</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="9a" href="/gst-rules/rule-9a.html"><span class="legal-number">Rule 9A</span><span class="legal-name">Grant of registration electronically</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="10" href="/gst-rules/rule-10.html"><span class="legal-number">Rule 10</span><span class="legal-name">Issue of registration certificate</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="10a" href="/gst-rules/rule-10a.html"><span class="legal-number">Rule 10A</span><span class="legal-name">Furnishing of Bank Account Details</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="10b" href="/gst-rules/rule-10b.html"><span class="legal-number">Rule 10B</span><span class="legal-name">Aadhaar authentication for registered person</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="11" href="/gst-rules/rule-11.html"><span class="legal-number">Rule 11</span><span class="legal-name">Separate registration for multiple places of business within a State or a Union territory</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="12" href="/gst-rules/rule-12.html"><span class="legal-number">Rule 12</span><span class="legal-name">Grant of registration to persons required to deduct tax at source or to collect tax at source</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="13" href="/gst-rules/rule-13.html"><span class="legal-number">Rule 13</span><span class="legal-name">Grant of registration to non-resident taxable person</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="14" href="/gst-rules/rule-14.html"><span class="legal-number">Rule 14</span><span class="legal-name">Grant of registration to a person supplying online information and database access or retrieval services from a place outside India to a non-taxable online recipient or to a person supplying online money gaming from a place outside India to a person in India</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="14a" href="/gst-rules/rule-14a.html"><span class="legal-number">Rule 14A</span><span class="legal-name">Option for taxpayers having monthly output tax liability below threshold limit</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="15" href="/gst-rules/rule-15.html"><span class="legal-number">Rule 15</span><span class="legal-name">Extension in period of operation by casual taxable person and non-resident taxable person</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="16" href="/gst-rules/rule-16.html"><span class="legal-number">Rule 16</span><span class="legal-name">Suo moto registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="16a" href="/gst-rules/rule-16a.html"><span class="legal-number">Rule 16A</span><span class="legal-name">Grant of temporary identification number</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="17" href="/gst-rules/rule-17.html"><span class="legal-number">Rule 17</span><span class="legal-name">Assignment of Unique Identity Number to certain special entities</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="18" href="/gst-rules/rule-18.html"><span class="legal-number">Rule 18</span><span class="legal-name">Display of registration certificate and Goods and Services Tax Identification Number on the name board</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="19" href="/gst-rules/rule-19.html"><span class="legal-number">Rule 19</span><span class="legal-name">Amendment of registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="20" href="/gst-rules/rule-20.html"><span class="legal-number">Rule 20</span><span class="legal-name">Application for cancellation of registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="21" href="/gst-rules/rule-21.html"><span class="legal-number">Rule 21</span><span class="legal-name">Registration to be cancelled in certain cases</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="21a" href="/gst-rules/rule-21a.html"><span class="legal-number">Rule 21A</span><span class="legal-name">Suspension of registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="22" href="/gst-rules/rule-22.html"><span class="legal-number">Rule 22</span><span class="legal-name">Cancellation of registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="23" href="/gst-rules/rule-23.html"><span class="legal-number">Rule 23</span><span class="legal-name">Revocation of cancellation of registration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="24" href="/gst-rules/rule-24.html"><span class="legal-number">Rule 24</span><span class="legal-name">Migration of persons registered under the existing law</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="25" href="/gst-rules/rule-25.html"><span class="legal-number">Rule 25</span><span class="legal-name">Physical verification of business premises in certain cases</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="26" href="/gst-rules/rule-26.html"><span class="legal-number">Rule 26</span><span class="legal-name">Method of authentication</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="27" href="/gst-rules/rule-27.html"><span class="legal-number">Rule 27</span><span class="legal-name">Value of supply of goods or services where the consideration is not wholly in money</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="28" href="/gst-rules/rule-28.html"><span class="legal-number">Rule 28</span><span class="legal-name">Value of supply of goods or services or both between distinct or related persons, other than through an agent</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="29" href="/gst-rules/rule-29.html"><span class="legal-number">Rule 29</span><span class="legal-name">Value of supply of goods made or received through an agent</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="30" href="/gst-rules/rule-30.html"><span class="legal-number">Rule 30</span><span class="legal-name">Value of supply of goods or services or both based on cost</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="31" href="/gst-rules/rule-31.html"><span class="legal-number">Rule 31</span><span class="legal-name">Residual method for determination of value of supply of goods or services or both</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="31a" href="/gst-rules/rule-31a.html"><span class="legal-number">Rule 31A</span><span class="legal-name">Value of supply in case of lottery, betting, gambling and horse racing</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="31b" href="/gst-rules/rule-31b.html"><span class="legal-number">Rule 31B</span><span class="legal-name">Value of supply in case of online gaming including online money gaming</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="31c" href="/gst-rules/rule-31c.html"><span class="legal-number">Rule 31C</span><span class="legal-name">Value of supply of actionable claims in case of casino</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="31d" href="/gst-rules/rule-31d.html"><span class="legal-number">Rule 31D</span><span class="legal-name">Value of supply of goods on basis of retail sale price</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="32" href="/gst-rules/rule-32.html"><span class="legal-number">Rule 32</span><span class="legal-name">Determination of value in respect of certain supplies</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="32a" href="/gst-rules/rule-32a.html"><span class="legal-number">Rule 32A</span><span class="legal-name">Value of supply in cases where Kerala Flood Cess is applicable</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="33" href="/gst-rules/rule-33.html"><span class="legal-number">Rule 33</span><span class="legal-name">Value of supply of services in case of pure agent</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="34" href="/gst-rules/rule-34.html"><span class="legal-number">Rule 34</span><span class="legal-name">Rate of exchange of currency, other than Indian rupees, for determination of value</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="35" href="/gst-rules/rule-35.html"><span class="legal-number">Rule 35</span><span class="legal-name">Value of supply inclusive of integrated tax, central tax, State tax, Union territory tax</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="36" href="/gst-rules/rule-36.html"><span class="legal-number">Rule 36</span><span class="legal-name">Documentary requirements and conditions for claiming input tax credit</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="37" href="/gst-rules/rule-37.html"><span class="legal-number">Rule 37</span><span class="legal-name">Reversal of input tax credit in the case of non-payment of consideration</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="37a" href="/gst-rules/rule-37a.html"><span class="legal-number">Rule 37A</span><span class="legal-name">Reversal of input tax credit in the case of non-payment of tax by the supplier and re-availment thereof</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="38" href="/gst-rules/rule-38.html"><span class="legal-number">Rule 38</span><span class="legal-name">Claim of credit by a banking company or a financial institution</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="39" href="/gst-rules/rule-39.html"><span class="legal-number">Rule 39</span><span class="legal-name">Procedure for distribution of input tax credit by Input Service Distributor</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="40" href="/gst-rules/rule-40.html"><span class="legal-number">Rule 40</span><span class="legal-name">Manner of claiming credit in special circumstances</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="41" href="/gst-rules/rule-41.html"><span class="legal-number">Rule 41</span><span class="legal-name">Transfer of credit on sale, merger, amalgamation, lease or transfer of a business</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="41a" href="/gst-rules/rule-41a.html"><span class="legal-number">Rule 41A</span><span class="legal-name">Transfer of credit on obtaining separate registration for multiple places of business within a State or Union territory</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="42" href="/gst-rules/rule-42.html"><span class="legal-number">Rule 42</span><span class="legal-name">Manner of determination of input tax credit in respect of inputs or input services and reversal thereof</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="43" href="/gst-rules/rule-43.html"><span class="legal-number">Rule 43</span><span class="legal-name">Manner of determination of input tax credit in respect of capital goods and reversal thereof in certain cases</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="44" href="/gst-rules/rule-44.html"><span class="legal-number">Rule 44</span><span class="legal-name">Manner of reversal of credit under special circumstances</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="44a" href="/gst-rules/rule-44a.html"><span class="legal-number">Rule 44A</span><span class="legal-name">Manner of reversal of credit of Additional duty of Customs in respect of Gold dore bar</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="45" href="/gst-rules/rule-45.html"><span class="legal-number">Rule 45</span><span class="legal-name">Conditions and restrictions in respect of inputs and capital goods sent to the job worker</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="46" href="/gst-rules/rule-46.html"><span class="legal-number">Rule 46</span><span class="legal-name">Tax invoice</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="46a" href="/gst-rules/rule-46a.html"><span class="legal-number">Rule 46A</span><span class="legal-name">Invoice-cum-bill of supply</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="47" href="/gst-rules/rule-47.html"><span class="legal-number">Rule 47</span><span class="legal-name">Time limit for issuing tax invoice</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="47a" href="/gst-rules/rule-47a.html"><span class="legal-number">Rule 47A</span><span class="legal-name">Time limit for issuing tax invoice in cases where recipient is required to issue invoice</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="48" href="/gst-rules/rule-48.html"><span class="legal-number">Rule 48</span><span class="legal-name">Manner of issuing invoice</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="49" href="/gst-rules/rule-49.html"><span class="legal-number">Rule 49</span><span class="legal-name">Bill of supply</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="50" href="/gst-rules/rule-50.html"><span class="legal-number">Rule 50</span><span class="legal-name">Receipt voucher</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="51" href="/gst-rules/rule-51.html"><span class="legal-number">Rule 51</span><span class="legal-name">Refund voucher</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="52" href="/gst-rules/rule-52.html"><span class="legal-number">Rule 52</span><span class="legal-name">Payment voucher</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="53" href="/gst-rules/rule-53.html"><span class="legal-number">Rule 53</span><span class="legal-name">Revised tax invoice and credit or debit notes</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="54" href="/gst-rules/rule-54.html"><span class="legal-number">Rule 54</span><span class="legal-name">Tax invoice in special cases</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="55" href="/gst-rules/rule-55.html"><span class="legal-number">Rule 55</span><span class="legal-name">Transportation of goods without issue of invoice</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="55a" href="/gst-rules/rule-55a.html"><span class="legal-number">Rule 55A</span><span class="legal-name">Tax Invoice or bill of supply to accompany transport of goods</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="56" href="/gst-rules/rule-56.html"><span class="legal-number">Rule 56</span><span class="legal-name">Maintenance of accounts by registered persons</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="57" href="/gst-rules/rule-57.html"><span class="legal-number">Rule 57</span><span class="legal-name">Generation and maintenance of electronic records</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="58" href="/gst-rules/rule-58.html"><span class="legal-number">Rule 58</span><span class="legal-name">Records to be maintained by owner or operator of go down or warehouse and transporters</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="59" href="/gst-rules/rule-59.html"><span class="legal-number">Rule 59</span><span class="legal-name">Form and manner of furnishing details of outward supplies</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="60" href="/gst-rules/rule-60.html"><span class="legal-number">Rule 60</span><span class="legal-name">Form and manner of ascertaining details of inward supplies</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="61" href="/gst-rules/rule-61.html"><span class="legal-number">Rule 61</span><span class="legal-name">Form and manner of furnishing of return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="61a" href="/gst-rules/rule-61a.html"><span class="legal-number">Rule 61A</span><span class="legal-name">Manner of opting for furnishing quarterly return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="62" href="/gst-rules/rule-62.html"><span class="legal-number">Rule 62</span><span class="legal-name">Form and manner of submission of statement and return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="63" href="/gst-rules/rule-63.html"><span class="legal-number">Rule 63</span><span class="legal-name">Form and manner of submission of return by non-resident taxable person</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="64" href="/gst-rules/rule-64.html"><span class="legal-number">Rule 64</span><span class="legal-name">Form and manner of submission of return by persons providing online information and data base access or retrieval services and by persons supplying online money gaming from a place outside India to a person in India</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="65" href="/gst-rules/rule-65.html"><span class="legal-number">Rule 65</span><span class="legal-name">Form and manner of submission of return by an Input Service Distributor</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="66" href="/gst-rules/rule-66.html"><span class="legal-number">Rule 66</span><span class="legal-name">Form and manner of submission of return by a person required to deduct tax at source</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="67" href="/gst-rules/rule-67.html"><span class="legal-number">Rule 67</span><span class="legal-name">Form and manner of submission of statement of supplies through an e-commerce operator</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="67a" href="/gst-rules/rule-67a.html"><span class="legal-number">Rule 67A</span><span class="legal-name">Manner of furnishing of return or details of outward supplies by short messaging service facility</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="68" href="/gst-rules/rule-68.html"><span class="legal-number">Rule 68</span><span class="legal-name">Notice to non-filers of returns</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="69" href="/gst-rules/rule-69.html"><span class="legal-number">Rule 69</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="70" href="/gst-rules/rule-70.html"><span class="legal-number">Rule 70</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="71" href="/gst-rules/rule-71.html"><span class="legal-number">Rule 71</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="72" href="/gst-rules/rule-72.html"><span class="legal-number">Rule 72</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="73" href="/gst-rules/rule-73.html"><span class="legal-number">Rule 73</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="74" href="/gst-rules/rule-74.html"><span class="legal-number">Rule 74</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="75" href="/gst-rules/rule-75.html"><span class="legal-number">Rule 75</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="76" href="/gst-rules/rule-76.html"><span class="legal-number">Rule 76</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="77" href="/gst-rules/rule-77.html"><span class="legal-number">Rule 77</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="78" href="/gst-rules/rule-78.html"><span class="legal-number">Rule 78</span><span class="legal-name">Matching of details furnished by the e-Commerce operator with the details furnished by the supplier</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="79" href="/gst-rules/rule-79.html"><span class="legal-number">Rule 79</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="80" href="/gst-rules/rule-80.html"><span class="legal-number">Rule 80</span><span class="legal-name">Annual return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="81" href="/gst-rules/rule-81.html"><span class="legal-number">Rule 81</span><span class="legal-name">Final return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="82" href="/gst-rules/rule-82.html"><span class="legal-number">Rule 82</span><span class="legal-name">Details of inward supplies of persons having Unique Identity Number</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="83" href="/gst-rules/rule-83.html"><span class="legal-number">Rule 83</span><span class="legal-name">Provisions relating to a goods and services tax practitioner</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="83a" href="/gst-rules/rule-83a.html"><span class="legal-number">Rule 83A</span><span class="legal-name">Examination of Goods and Services Tax Practitioners</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="83b" href="/gst-rules/rule-83b.html"><span class="legal-number">Rule 83B</span><span class="legal-name">Surrender of enrolment of goods and services tax practitioner</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="84" href="/gst-rules/rule-84.html"><span class="legal-number">Rule 84</span><span class="legal-name">Conditions for purposes of appearance</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="85" href="/gst-rules/rule-85.html"><span class="legal-number">Rule 85</span><span class="legal-name">Electronic Liability Register</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="86" href="/gst-rules/rule-86.html"><span class="legal-number">Rule 86</span><span class="legal-name">Electronic Credit Ledger</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="86a" href="/gst-rules/rule-86a.html"><span class="legal-number">Rule 86A</span><span class="legal-name">Conditions of use of amount available in electronic credit ledger</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="86b" href="/gst-rules/rule-86b.html"><span class="legal-number">Rule 86B</span><span class="legal-name">Restrictions on use of amount available in electronic credit ledger</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="87" href="/gst-rules/rule-87.html"><span class="legal-number">Rule 87</span><span class="legal-name">Electronic Cash Ledger</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="88" href="/gst-rules/rule-88.html"><span class="legal-number">Rule 88</span><span class="legal-name">Identification number for each transaction</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="88a" href="/gst-rules/rule-88a.html"><span class="legal-number">Rule 88A</span><span class="legal-name">Order of utilization of input tax credit</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="88b" href="/gst-rules/rule-88b.html"><span class="legal-number">Rule 88B</span><span class="legal-name">Manner of calculating interest on delayed payment of tax</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="88c" href="/gst-rules/rule-88c.html"><span class="legal-number">Rule 88C</span><span class="legal-name">Manner of dealing with difference in liability reported in statement of outward supplies and that reported in return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="88d" href="/gst-rules/rule-88d.html"><span class="legal-number">Rule 88D</span><span class="legal-name">Manner of dealing with difference in input tax credit available in auto-generated statement containing the details of input tax credit and that availed in return</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="89" href="/gst-rules/rule-89.html"><span class="legal-number">Rule 89</span><span class="legal-name">Application for refund of tax, interest, penalty, fees or any other amount</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="90" href="/gst-rules/rule-90.html"><span class="legal-number">Rule 90</span><span class="legal-name">Acknowledgement</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="91" href="/gst-rules/rule-91.html"><span class="legal-number">Rule 91</span><span class="legal-name">Grant of provisional refund</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="92" href="/gst-rules/rule-92.html"><span class="legal-number">Rule 92</span><span class="legal-name">Order sanctioning refund</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="93" href="/gst-rules/rule-93.html"><span class="legal-number">Rule 93</span><span class="legal-name">Credit of the amount of rejected refund claim</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="94" href="/gst-rules/rule-94.html"><span class="legal-number">Rule 94</span><span class="legal-name">Order sanctioning interest on delayed refunds</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="95" href="/gst-rules/rule-95.html"><span class="legal-number">Rule 95</span><span class="legal-name">Refund of tax to certain persons</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="95a" href="/gst-rules/rule-95a.html"><span class="legal-number">Rule 95A</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="95b" href="/gst-rules/rule-95b.html"><span class="legal-number">Rule 95B</span><span class="legal-name">Refund of tax paid on inward supplies of goods received by Canteen Stores Department</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="96" href="/gst-rules/rule-96.html"><span class="legal-number">Rule 96</span><span class="legal-name">Refund of integrated tax paid on goods or services exported out of India</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="96a" href="/gst-rules/rule-96a.html"><span class="legal-number">Rule 96A</span><span class="legal-name">Export of goods or services under bond or Letter of Undertaking</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="96b" href="/gst-rules/rule-96b.html"><span class="legal-number">Rule 96B</span><span class="legal-name">Recovery of refund of unutilised input tax credit or integrated tax paid on export of goods where export proceeds not realised</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="96c" href="/gst-rules/rule-96c.html"><span class="legal-number">Rule 96C</span><span class="legal-name">Bank Account for credit of refund</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="97" href="/gst-rules/rule-97.html"><span class="legal-number">Rule 97</span><span class="legal-name">Consumer Welfare Fund</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="97a" href="/gst-rules/rule-97a.html"><span class="legal-number">Rule 97A</span><span class="legal-name">Manual filing and processing</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="98" href="/gst-rules/rule-98.html"><span class="legal-number">Rule 98</span><span class="legal-name">Provisional Assessment</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="99" href="/gst-rules/rule-99.html"><span class="legal-number">Rule 99</span><span class="legal-name">Scrutiny of returns</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="100" href="/gst-rules/rule-100.html"><span class="legal-number">Rule 100</span><span class="legal-name">Assessment in certain cases</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="101" href="/gst-rules/rule-101.html"><span class="legal-number">Rule 101</span><span class="legal-name">Audit</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="102" href="/gst-rules/rule-102.html"><span class="legal-number">Rule 102</span><span class="legal-name">Special Audit</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="103" href="/gst-rules/rule-103.html"><span class="legal-number">Rule 103</span><span class="legal-name">Qualification and appointment of members of the Authority for Advance Ruling</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="104" href="/gst-rules/rule-104.html"><span class="legal-number">Rule 104</span><span class="legal-name">Form and manner of application to the Authority for Advance Ruling</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="105" href="/gst-rules/rule-105.html"><span class="legal-number">Rule 105</span><span class="legal-name">Certification of copies of advance rulings pronounced by the Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="106" href="/gst-rules/rule-106.html"><span class="legal-number">Rule 106</span><span class="legal-name">Form and manner of appeal to the Appellate Authority for Advance Ruling</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="107" href="/gst-rules/rule-107.html"><span class="legal-number">Rule 107</span><span class="legal-name">Certification of copies of the advance rulings pronounced by the Appellate Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="107a" href="/gst-rules/rule-107a.html"><span class="legal-number">Rule 107A</span><span class="legal-name">Manual filing and processing</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="108" href="/gst-rules/rule-108.html"><span class="legal-number">Rule 108</span><span class="legal-name">Appeal to the Appellate Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="109" href="/gst-rules/rule-109.html"><span class="legal-number">Rule 109</span><span class="legal-name">Application to the Appellate Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="109a" href="/gst-rules/rule-109a.html"><span class="legal-number">Rule 109A</span><span class="legal-name">Appointment of Appellate Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="109b" href="/gst-rules/rule-109b.html"><span class="legal-number">Rule 109B</span><span class="legal-name">Notice to person and order of revisional authority in case of revision</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="109c" href="/gst-rules/rule-109c.html"><span class="legal-number">Rule 109C</span><span class="legal-name">Withdrawal of Appeal</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="110" href="/gst-rules/rule-110.html"><span class="legal-number">Rule 110</span><span class="legal-name">Appeal to the Appellate Tribunal</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="110a" href="/gst-rules/rule-110a.html"><span class="legal-number">Rule 110A</span><span class="legal-name">Procedure for the Appeals to be heard by a single Member Bench</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="111" href="/gst-rules/rule-111.html"><span class="legal-number">Rule 111</span><span class="legal-name">Application to the Appellate Tribunal</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="112" href="/gst-rules/rule-112.html"><span class="legal-number">Rule 112</span><span class="legal-name">Production of additional evidence before the Appellate Authority or the Appellate Tribunal</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="113" href="/gst-rules/rule-113.html"><span class="legal-number">Rule 113</span><span class="legal-name">Order of Appellate Authority or Appellate Tribunal</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="113a" href="/gst-rules/rule-113a.html"><span class="legal-number">Rule 113A</span><span class="legal-name">Withdrawal of Appeal or Application filed before the Appellate Tribunal</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="114" href="/gst-rules/rule-114.html"><span class="legal-number">Rule 114</span><span class="legal-name">Appeal to the High Court</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="115" href="/gst-rules/rule-115.html"><span class="legal-number">Rule 115</span><span class="legal-name">Demand confirmed by the Court</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="116" href="/gst-rules/rule-116.html"><span class="legal-number">Rule 116</span><span class="legal-name">Disqualification for misconduct of an authorised representative</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="117" href="/gst-rules/rule-117.html"><span class="legal-number">Rule 117</span><span class="legal-name">Tax or duty credit carried forward under any existing law or on goods held in stock on the appointed day</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="118" href="/gst-rules/rule-118.html"><span class="legal-number">Rule 118</span><span class="legal-name">Declaration to be made under clause (c) of sub-section (11) of section142</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="119" href="/gst-rules/rule-119.html"><span class="legal-number">Rule 119</span><span class="legal-name">Declaration of stock held by a principal and job-worker</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="120" href="/gst-rules/rule-120.html"><span class="legal-number">Rule 120</span><span class="legal-name">Details of goods sent on approval basis</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="120a" href="/gst-rules/rule-120a.html"><span class="legal-number">Rule 120A</span><span class="legal-name">Revision of declaration in FORM GST TRAN-1</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="121" href="/gst-rules/rule-121.html"><span class="legal-number">Rule 121</span><span class="legal-name">Recovery of credit wrongly availed</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="122" href="/gst-rules/rule-122.html"><span class="legal-number">Rule 122</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="123" href="/gst-rules/rule-123.html"><span class="legal-number">Rule 123</span><span class="legal-name">Constitution of the Standing Committee and Screening Committees</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="124" href="/gst-rules/rule-124.html"><span class="legal-number">Rule 124</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="125" href="/gst-rules/rule-125.html"><span class="legal-number">Rule 125</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="126" href="/gst-rules/rule-126.html"><span class="legal-number">Rule 126</span><span class="legal-name">Power to determine the methodology and procedure</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="127" href="/gst-rules/rule-127.html"><span class="legal-number">Rule 127</span><span class="legal-name">Functions of the Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="128" href="/gst-rules/rule-128.html"><span class="legal-number">Rule 128</span><span class="legal-name">Examination of application by the Standing Committee and Screening Committee</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="129" href="/gst-rules/rule-129.html"><span class="legal-number">Rule 129</span><span class="legal-name">Initiation and conduct of proceedings</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="130" href="/gst-rules/rule-130.html"><span class="legal-number">Rule 130</span><span class="legal-name">Confidentiality of information</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="131" href="/gst-rules/rule-131.html"><span class="legal-number">Rule 131</span><span class="legal-name">Cooperation with other agencies or statutory authorities</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="132" href="/gst-rules/rule-132.html"><span class="legal-number">Rule 132</span><span class="legal-name">Power to summon persons to give evidence and produce documents</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="133" href="/gst-rules/rule-133.html"><span class="legal-number">Rule 133</span><span class="legal-name">Order of the Authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="134" href="/gst-rules/rule-134.html"><span class="legal-number">Rule 134</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="135" href="/gst-rules/rule-135.html"><span class="legal-number">Rule 135</span><span class="legal-name">Compliance by the registered person</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="136" href="/gst-rules/rule-136.html"><span class="legal-number">Rule 136</span><span class="legal-name">Monitoring of the order</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="137" href="/gst-rules/rule-137.html"><span class="legal-number">Rule 137</span><span class="legal-name">Omitted / historical provision<span class="legal-history">Omitted / historical in source index</span></span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138" href="/gst-rules/rule-138.html"><span class="legal-number">Rule 138</span><span class="legal-name">Information to be furnished prior to commencement of movement of goods and generation of e-way bill. - **</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138a" href="/gst-rules/rule-138a.html"><span class="legal-number">Rule 138A</span><span class="legal-name">Documents and devices to be carried by a person-in-charge of a conveyance</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138b" href="/gst-rules/rule-138b.html"><span class="legal-number">Rule 138B</span><span class="legal-name">Verification of documents and conveyances</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138c" href="/gst-rules/rule-138c.html"><span class="legal-number">Rule 138C</span><span class="legal-name">Inspection and verification of goods</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138d" href="/gst-rules/rule-138d.html"><span class="legal-number">Rule 138D</span><span class="legal-name">Facility for uploading information regarding detention of vehicle</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138e" href="/gst-rules/rule-138e.html"><span class="legal-number">Rule 138E</span><span class="legal-name">Restriction on furnishing of information in PART A of FORM GST EWB-01</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="138f" href="/gst-rules/rule-138f.html"><span class="legal-number">Rule 138F</span><span class="legal-name">Information to be furnished in case of intra-State movement of gold, precious stones, etc. and generation of e-way bills thereof</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="139" href="/gst-rules/rule-139.html"><span class="legal-number">Rule 139</span><span class="legal-name">Inspection, search and seizure</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="140" href="/gst-rules/rule-140.html"><span class="legal-number">Rule 140</span><span class="legal-name">Bond and security for release of seized goods</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="141" href="/gst-rules/rule-141.html"><span class="legal-number">Rule 141</span><span class="legal-name">Procedure in respect of seized goods</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="142" href="/gst-rules/rule-142.html"><span class="legal-number">Rule 142</span><span class="legal-name">Notice and order for demand of amounts payable under the Act</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="142a" href="/gst-rules/rule-142a.html"><span class="legal-number">Rule 142A</span><span class="legal-name">Procedure for recovery of dues under existing laws</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="142b" href="/gst-rules/rule-142b.html"><span class="legal-number">Rule 142B</span><span class="legal-name">Intimation of certain amounts liable to be recovered under section 79 of the Act</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="143" href="/gst-rules/rule-143.html"><span class="legal-number">Rule 143</span><span class="legal-name">Recovery by deduction from any money owed</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="144" href="/gst-rules/rule-144.html"><span class="legal-number">Rule 144</span><span class="legal-name">Recovery by sale of goods under the control of proper officer</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="144a" href="/gst-rules/rule-144a.html"><span class="legal-number">Rule 144A</span><span class="legal-name">Recovery of penalty by sale of goods or conveyance detained or seized in transit</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="145" href="/gst-rules/rule-145.html"><span class="legal-number">Rule 145</span><span class="legal-name">Recovery from a third person</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="146" href="/gst-rules/rule-146.html"><span class="legal-number">Rule 146</span><span class="legal-name">Recovery through execution of a decree, etc</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="147" href="/gst-rules/rule-147.html"><span class="legal-number">Rule 147</span><span class="legal-name">Recovery by sale of movable or immovable property</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="148" href="/gst-rules/rule-148.html"><span class="legal-number">Rule 148</span><span class="legal-name">Prohibition against bidding or purchase by officer</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="149" href="/gst-rules/rule-149.html"><span class="legal-number">Rule 149</span><span class="legal-name">Prohibition against sale on holidays</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="150" href="/gst-rules/rule-150.html"><span class="legal-number">Rule 150</span><span class="legal-name">Assistance by police</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="151" href="/gst-rules/rule-151.html"><span class="legal-number">Rule 151</span><span class="legal-name">Attachment of debts and shares, etc</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="152" href="/gst-rules/rule-152.html"><span class="legal-number">Rule 152</span><span class="legal-name">Attachment of property in custody of courts or Public Officer</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="153" href="/gst-rules/rule-153.html"><span class="legal-number">Rule 153</span><span class="legal-name">Attachment of interest in partnership</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="154" href="/gst-rules/rule-154.html"><span class="legal-number">Rule 154</span><span class="legal-name">Disposal of proceeds of sale of goods or conveyance and movable or immovable property</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="155" href="/gst-rules/rule-155.html"><span class="legal-number">Rule 155</span><span class="legal-name">Recovery through land revenue authority</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="156" href="/gst-rules/rule-156.html"><span class="legal-number">Rule 156</span><span class="legal-name">Recovery through court</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="157" href="/gst-rules/rule-157.html"><span class="legal-number">Rule 157</span><span class="legal-name">Recovery from surety</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="158" href="/gst-rules/rule-158.html"><span class="legal-number">Rule 158</span><span class="legal-name">Payment of tax and other amounts in instalments</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="159" href="/gst-rules/rule-159.html"><span class="legal-number">Rule 159</span><span class="legal-name">Provisional attachment of property</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="160" href="/gst-rules/rule-160.html"><span class="legal-number">Rule 160</span><span class="legal-name">Recovery from company in liquidation</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="161" href="/gst-rules/rule-161.html"><span class="legal-number">Rule 161</span><span class="legal-name">Continuation of certain recovery proceedings</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="162" href="/gst-rules/rule-162.html"><span class="legal-number">Rule 162</span><span class="legal-name">Procedure for compounding of offences</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="163" href="/gst-rules/rule-163.html"><span class="legal-number">Rule 163</span><span class="legal-name">Consent based sharing of information</span><span class="legal-action">View Rule</span></a>
+<a class="legal-row" data-rule="164" href="/gst-rules/rule-164.html"><span class="legal-number">Rule 164</span><span class="legal-name">Procedure and conditions for closure of proceedings under section 128A in respect of demands issued under section 73</span><span class="legal-action">View Rule</span></a></div><p>For the text applicable to a particular period, check the <a href="https://www.indiacode.nic.in/indiacode/handle/123456789/15689?view_type=browse">CGST Act and linked Rules on India Code</a> and applicable amendments.</p></section></main><footer class="site-footer">
   <div class="container">
     <div class="footer-grid">
       <div>
@@ -236,7 +342,7 @@ footer .container {
         <h3>GST Tools</h3>
         <p><a href="/reconciliation.html">GST Reconciliation Tool</a></p>
         <p><a href="/gst-act.html">GST Act Guide</a></p>
-        <p><a href="/gst-rules.html">GST Rules</a></p>
+        <p><a href="/gst-rules.html">GST Rules</a></p><p><a href="/schedules.html">Schedules</a></p>
       </div>
       <div>
         <h3>GST Knowledge</h3>
@@ -253,200 +359,18 @@ footer .container {
       Disclaimer: This library is for educational and practical reference. GST provisions, notifications, circulars, rulings and judicial decisions may change, and applicability depends on the relevant tax period and facts. It is not legal advice.
     </div>
   </div>
-</footer>
-
-<script>
-const FALLBACK = [{
-  type:"gst_rules",
-  number:"1",
-  title:"Short title and commencement",
-  status:"Current / named provision",
-  chapter:"I — Preliminary"
-}];
-
-let rules = [];
-let availablePages = new Map();
-
-function normalise(item){
-  const n = item.number ?? item.rule_number ?? item.id ?? "";
-  const title = item.title ?? item.name ?? item.heading ?? ("Rule " + n);
-  const chapter = item.chapter ?? "GST Rules";
-  const status = item.status ?? "Current in India Code record";
-  const clean = String(n).replace(/^rule[-_ ]?/i,"");
-  return {...item, number:clean, title:String(title), chapter:String(chapter), status:String(status)};
-}
-
-function fileNameForRule(number){
-  return "/gst-rules/rule-" + String(number).toLowerCase() + ".html";
-}
-
-function escapeHtml(s){
-  return String(s).replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
-  }[c]));
-}
-
-function isHistorical(status){
-  return /omitted|historical/i.test(String(status));
-}
-
-async function checkPage(url){
-  try{
-    const r = await fetch(url,{method:"HEAD",cache:"no-store"});
-    return r.ok;
-  }catch(e){
-    return false;
+</footer><script>
+const search = document.getElementById('rule-search');
+const rows = [...document.querySelectorAll('[data-rule]')];
+search.addEventListener('input', () => {
+  const query = search.value.toLowerCase().trim();
+  const number = query.match(/^(?:rule\s*)?(\d+[a-z]*)$/);
+  let count = 0;
+  for (const row of rows) {
+    row.hidden = number ? row.dataset.rule !== number[1] : !row.textContent.toLowerCase().includes(query);
+    if (!row.hidden) count++;
   }
-}
-
-async function checkAvailablePages(){
-  const urls = rules.map(r=>[r.number,fileNameForRule(r.number)]);
-  const batch = 12;
-  for(let i=0;i<urls.length;i+=batch){
-    await Promise.all(urls.slice(i,i+batch).map(async ([n,url])=>{
-      availablePages.set(n,await checkPage(url));
-    }));
-    render();
-  }
-}
-
-function populateChapters(){
-  const select=document.getElementById("chapter");
-  const chapters=[...new Set(rules.map(r=>r.chapter).filter(Boolean))];
-  chapters.forEach(ch=>{
-    const opt=document.createElement("option");
-    opt.value=ch; opt.textContent=ch;
-    select.appendChild(opt);
-  });
-}
-
-function render(){
-  const q=document.getElementById("search").value.trim().toLowerCase();
-  const chapter=document.getElementById("chapter").value;
-
-  const exactRuleQuery = q.match(/^rule\s*([0-9]+[a-z]*)$/i) || q.match(/^([0-9]+[a-z]*)$/i);
-  const filtered=rules.filter(r=>{
-    if(chapter && r.chapter!==chapter) return false;
-    const rn=String(r.number).trim().toLowerCase();
-    if(exactRuleQuery) return rn===exactRuleQuery[1].toLowerCase();
-    const hay=(rn+" "+r.title+" "+r.chapter+" "+(r.subject||"")+" "+(r.keywords||"")).toLowerCase();
-    return !q || hay.includes(q);
-  });
-
-  document.getElementById("resultLabel").textContent =
-    filtered.length+" Rule"+(filtered.length===1?"":"s")+" shown";
-
-  const empty=document.getElementById("empty");
-  const content=document.getElementById("content");
-
-  if(!filtered.length){
-    content.innerHTML="";
-    empty.style.display="block";
-    return;
-  }
-  empty.style.display="none";
-
-  const groups={};
-  filtered.forEach(r=>(groups[r.chapter]??=[]).push(r));
-
-  content.innerHTML=Object.entries(groups).map(([ch,items])=>{
-    return `
-      <section class="chapter">
-        <div class="chapter-title">
-          <h3>${escapeHtml(ch)}</h3>
-          <span>${items.length} entr${items.length===1?"y":"ies"}</span>
-        </div>
-        <div class="rule-grid">
-          ${items.map(r=>{
-            const historical=isHistorical(r.status);
-            const available=availablePages.get(r.number)===true;
-            const url=fileNameForRule(r.number);
-            const statusClass=historical?"historical":(!available?"pending":"");
-            const action=available
-              ?"Open detailed Rule →"
-              :"Detailed page being added";
-            const cardContent=`
-              <div class="rule-number">RULE ${escapeHtml(r.number)}</div>
-              <div class="rule-title">${escapeHtml(r.title)}</div>
-              <div class="rule-status ${statusClass}">${escapeHtml(r.status)}</div>
-              <div class="rule-action">${action}</div>`;
-            return available
-              ? `<a class="rule-card" href="${url}">${cardContent}</a>`
-              : `<div class="rule-card disabled" title="The dedicated HTML page has not been added yet.">${cardContent}</div>`;
-          }).join("")}
-        </div>
-      </section>`;
-  }).join("");
-}
-
-document.getElementById("search").addEventListener("input",render);
-document.getElementById("chapter").addEventListener("change",render);
-
-async function loadMasterRules(){
-  try{
-    const r=await fetch("/data/gst-rules.json",{cache:"no-store"});
-    if(!r.ok) throw new Error("gst-rules.json unavailable");
-    const data=await r.json();
-    const raw=Array.isArray(data) ? data : (data.items || data.gst_rules || []);
-    return {items:raw.map(normalise),data};
-  }catch(e){ return {items:[],data:{}}; }
-}
-
-async function discoverRulePages(){
-  const api="https://api.github.com/repos/udaychintha777-lang/gst-reconciliation/contents/gst-rules?ref=main";
-  const r=await fetch(api,{cache:"no-store",headers:{Accept:"application/vnd.github+json"}});
-  if(!r.ok) throw new Error("GitHub folder discovery failed");
-  const files=await r.json();
-  return files.filter(x=>x.type==="file" && /^rule-\d+[a-z]*\.html$/i.test(x.name));
-}
-
-async function enrichDiscoveredRule(file, existing){
-  const match=file.name.match(/^rule-(\d+[a-z]*)\.html$/i); if(!match)return null;
-  const number=match[1].toUpperCase();
-  const old=existing.get(number.toLowerCase());
-  if(old)return {...old,number,url:"/gst-rules/"+file.name};
-  let title="Rule "+number, chapter="GST Rules — Chapter not specified";
-  try{
-    const rawUrl="https://raw.githubusercontent.com/udaychintha777-lang/gst-reconciliation/main/gst-rules/"+file.name;
-    const response=await fetch(rawUrl,{cache:"no-store"});
-    if(response.ok){
-      const html=await response.text();
-      const tm=html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      const cm=html.match(/<meta[^>]+name=["'](?:gst-chapter|rule-chapter)["'][^>]+content=["']([^"']+)["']/i);
-      if(tm){const t=tm[1].replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").trim();if(t)title=t.replace(/\s*\|.*$/," ").trim()||title;}
-      if(cm&&cm[1].trim())chapter=cm[1].trim();
-    }
-  }catch(e){}
-  return {number,title,chapter,status:"Current / page detected",url:"/gst-rules/"+file.name};
-}
-
-(async function initRules(){
-  const master=await loadMasterRules();
-  const base=master.items;
-  const existing=new Map(base.map(x=>[String(x.number).toLowerCase(),x]));
-  try{
-    const files=await discoverRulePages();
-    availablePages.clear();
-    files.forEach(f=>{const m=f.name.match(/^rule-(\d+[a-z]*)\.html$/i);if(m)availablePages.set(m[1].toLowerCase(),true);});
-    const discovered=await Promise.all(files.map(f=>enrichDiscoveredRule(f,existing)));
-    const merged=new Map(base.map(x=>[String(x.number).toLowerCase(),x]));
-    discovered.filter(Boolean).forEach(x=>merged.set(String(x.number).toLowerCase(),x));
-    rules=gstSortRulesNumerically([...merged.values()]);
-    document.getElementById("listedCount").textContent=rules.length;
-    document.getElementById("currentCount").textContent=rules.filter(r=>!isHistorical(r.status)).length;
-    document.getElementById("omittedCount").textContent=rules.filter(r=>isHistorical(r.status)).length;
-    document.getElementById("sourceCount").textContent=rules.length;
-  }catch(e){
-    rules=gstSortRulesNumerically(base); if(!rules.length)rules=FALLBACK.map(normalise);
-    const counts=master.data?.counts||{};
-    document.getElementById("listedCount").textContent=counts.individual_entries??rules.length;
-    document.getElementById("currentCount").textContent=counts.current_named??rules.filter(r=>!isHistorical(r.status)).length;
-    document.getElementById("omittedCount").textContent=counts.omitted_historical??rules.filter(r=>isHistorical(r.status)).length;
-    document.getElementById("sourceCount").textContent=master.data?.source?.collection_count_reported??rules.length;
-    checkAvailablePages();
-  }
-  populateChapters(); render();
-})();
+  document.getElementById('rule-count').textContent = count + (count === 1 ? ' rule shown' : ' rules shown');
+});
 </script>
-</body>
-</html>
+</body></html>

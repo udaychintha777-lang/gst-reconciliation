@@ -271,9 +271,9 @@ footer .container {
 
 <div class="ll-stats">
 <div class="ll-stat"><div class="ll-stat-icon">▤</div><div><strong id="statAct">174</strong><span>CGST Act Sections</span></div></div>
-<div class="ll-stat"><div class="ll-stat-icon">▧</div><div><strong id="statRules">0</strong><span>GST Rules</span><small>(Coming Soon)</small></div></div>
+<div class="ll-stat"><div class="ll-stat-icon">▧</div><div><strong id="statRules">213</strong><span><a href="/gst-rules.html">GST Rules</a></span></div></div>
 <div class="ll-stat"><div class="ll-stat-icon">▤</div><div><strong id="statNotifications">0</strong><span>Notifications</span><small>(Coming Soon)</small></div></div>
-<div class="ll-stat"><div class="ll-stat-icon">◌</div><div><strong id="statCirculars">0</strong><span>Circulars</span><small>(Coming Soon)</small></div></div>
+<div class="ll-stat"><div class="ll-stat-icon">◌</div><div><strong id="statSchedules">3</strong><span><a href="/schedules.html">Schedules</a></span></div></div>
 </div>
 
 <div class="ll-search-panel">
@@ -328,7 +328,7 @@ footer .container {
 
 <div class="ll-info-grid">
 <div class="ll-info-card"><h3>How to use this guide</h3><p>Search for a section or topic, choose a chapter, and open the relevant section page for the detailed bare-act-based explanation, practical interpretation and related provisions.</p><ul><li>Use the search box for a section number or subject.</li><li>Use the chapter list to browse the Act systematically.</li><li>Open the individual section page for the full explanation.</li></ul></div>
-<div class="ll-info-card"><h3>GST Legal Resources</h3><p>This library is being expanded to include Rules, Schedules, Notifications, Circulars and Orders in the same searchable framework.</p></div>
+<div class="ll-info-card"><h3>GST Legal Resources</h3><p>Browse CGST Act Sections, Rules and Schedules through the legal library.</p></div>
 </div>
 
 <div class="ll-notice"><strong>Important:</strong> This website is for educational and workflow support. GST provisions may be amended or applied differently depending on the relevant tax period and facts. Verify the applicable Act, Rules, Notifications, Circulars and other official material before relying on any provision for compliance or decision-making.</div>
@@ -396,9 +396,12 @@ function categoryItems(){return LIBRARY.items.filter(x=>x.category===activeCateg
 
 function buildChapters(){
  const box=document.getElementById("chapterList");
- if(activeCategory!=="GST Act"){box.innerHTML='<div style="padding:12px;color:#718097;font-size:10px">Chapter navigation will appear when content is added to this category.</div>';return}
+ if(activeCategory!=="GST Act"){
+   box.innerHTML='<a class="ll-chapter" href="/gst-rules.html">Full GST Rules index</a><a class="ll-chapter" href="/schedules.html">CGST Act Schedules</a>';
+   return;
+ }
  const map=new Map();categoryItems().forEach(x=>{const c=x.chapter||"Other";map.set(c,(map.get(c)||0)+1)});
- box.innerHTML=[...map.entries()].map(([ch,n])=>`<button class="ll-chapter ${activeChapter===ch?"active":""}" onclick="setChapter(${JSON.stringify(ch)})"><span>${esc(ch)}</span><span>${n}</span></button>`).join("");
+ box.innerHTML=[...map.entries()].map(([ch,n])=>`<button class="ll-chapter ${activeChapter===ch?"active":""}" data-chapter="${esc(ch)}"><span>${esc(ch)}</span><span>${n}</span></button>`).join("");
 }
 
 function filtered(){
@@ -406,7 +409,7 @@ function filtered(){
  return categoryItems().filter(x=>{
   if(activeCategory==="GST Act"&&activeChapter&&(x.chapter||"Other")!==activeChapter)return false;
   if(!q)return true;
-  return [x.number,x.title,x.chapter,x.subject,x.type,x.category].some(v=>norm(v).includes(q));
+  return [x.number,x.title,x.chapter,x.subject,x.type,x.category,`${x.type==="gst-rule"?"rule":x.type==="schedule"?"schedule":"section"} ${x.number}`].some(v=>norm(v).includes(q));
  });
 }
 
@@ -414,8 +417,14 @@ function render(){
  const all=categoryItems(),items=filtered();
  document.getElementById("resultCount").textContent=activeCategory==="GST Act"?`${items.length} of ${all.length} sections`:`${items.length} resources`;
  const box=document.getElementById("legalResults");
- if(!all.length){box.innerHTML=`<div class="ll-empty"><strong>${esc(activeCategory)} content is coming soon.</strong>Add HTML files to the relevant repository folder and regenerate the legal-library index.</div>`;return}
+ if(!all.length){box.innerHTML=`<div class="ll-empty"><strong>No resources listed for ${esc(activeCategory)}.</strong></div>`;return}
  if(!items.length){box.innerHTML='<div class="ll-empty"><strong>No matching provisions found.</strong>Try another search term or clear the chapter filter.</div>';return}
+ if(activeCategory==="GST Rules"||activeCategory==="Schedules"){
+  const isRules=activeCategory==="GST Rules", label=isRules?"Rule":"Schedule";
+  const ordered=isRules?[...items].sort((a,b)=>String(a.number).localeCompare(String(b.number),"en",{numeric:true,sensitivity:"base"})):items;
+  box.innerHTML=`<div class="ll-section-list">${ordered.map(x=>`<a class="ll-section-row" href="${esc(x.url)}"><span class="ll-sec-no">${label} ${esc(x.number)}</span><span class="ll-sec-title">${esc(x.title.replace(/^Rule\s+\d+[a-z]*\s*[—–:\-]\s*/i,"").replace(/\s*\|.*$/,""))}</span><span></span><span class="ll-read">Read ${label}</span></a>`).join("")}</div>`;
+  return;
+ }
  if(activeCategory!=="GST Act"){box.innerHTML=`<div class="ll-empty"><strong>${esc(activeCategory)} resources</strong>${items.map(x=>`<div style="margin-top:8px"><a href="${esc(x.url)}" style="color:#1769e0;font-weight:800">${esc(x.title)}</a></div>`).join("")}</div>`;return}
  const groups=new Map();items.forEach(x=>{const c=x.chapter||"Other / Chapter not specified";if(!groups.has(c))groups.set(c,[]);groups.get(c).push(x)});
  box.innerHTML=[...groups.entries()].map(([ch,rows])=>`
@@ -438,7 +447,7 @@ async function init(){
   document.getElementById("statAct").textContent=LIBRARY.counts?.gst_act||0;
   document.getElementById("statRules").textContent=LIBRARY.counts?.gst_rules||0;
   document.getElementById("statNotifications").textContent=LIBRARY.counts?.notifications||0;
-  document.getElementById("statCirculars").textContent=LIBRARY.counts?.circulars||0;
+  document.getElementById("statSchedules").textContent=LIBRARY.counts?.schedules||0;
   buildCategories();buildChapters();render();
  }catch(e){
   document.getElementById("statAct").textContent="—";
@@ -447,6 +456,10 @@ async function init(){
 }
 document.getElementById("legalSearch").addEventListener("input",render);
 document.getElementById("searchButton").addEventListener("click",render);
+document.getElementById("chapterList").addEventListener("click",event=>{
+ const button=event.target.closest("button[data-chapter]");
+ if(button)setChapter(button.dataset.chapter);
+});
 document.getElementById("clearChapter").addEventListener("click",()=>{activeChapter="";buildChapters();render()});
 document.querySelectorAll(".ll-chip").forEach(b=>b.addEventListener("click",()=>{document.getElementById("legalSearch").value=b.dataset.q;render();document.getElementById("legalResults").scrollIntoView({behavior:"smooth",block:"start"})}));
 init();
