@@ -11,13 +11,13 @@
   const title = document.createElement('strong');
   title.textContent = 'Free GSTR-9 & GSTR-9C Preparation Tool';
   const detail = document.createElement('span');
-  detail.textContent = 'FY 2025–26 · Reconcile GST records, prepare drafts and download Excel and PDF workings.';
+  detail.textContent = 'FY 2025–26 · Download the Excel working tool and read the step-by-step manual.';
   copy.append(title, detail);
 
   const link = document.createElement('a');
   const onTool = location.pathname === toolPath;
-  link.href = onTool ? '#workspace' : toolPath;
-  link.textContent = onTool ? 'Go to preparation workspace →' : 'Open free preparation tool →';
+  link.href = onTool ? '#manual' : toolPath;
+  link.textContent = onTool ? 'Read the workbook manual' : 'Get the free Excel tool';
   inner.append(copy, link);
   banner.append(inner);
   document.body.prepend(banner);
