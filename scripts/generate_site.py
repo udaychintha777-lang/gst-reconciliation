@@ -132,11 +132,16 @@ def prepare_rule_references(root):
     return references
 
 
+def is_redirect(path):
+    head = path.read_text(encoding="utf-8", errors="replace").split("</head>", 1)[0]
+    return re.search(r'<meta\b[^>]*\bhttp-equiv=["\']refresh["\']', head, re.I) is not None
+
+
 def should_include(path):
     if path.suffix.lower()!=".html":return False
     if any(x in path.name.lower() for x in EXCLUDE_PATTERNS):return False
     if {p.lower() for p in path.relative_to(ROOT).parts}&IGNORE_DIRS:return False
-    return True
+    return not is_redirect(path)
 
 def make_sitemap(references):
     urls=set()
@@ -157,7 +162,7 @@ def main():
     ARTICLES_DIR.mkdir(exist_ok=True)
     articles=[]
     for p in ARTICLES_DIR.rglob("*.html"):
-        if any(x in p.name.lower() for x in EXCLUDE_PATTERNS):continue
+        if not should_include(p):continue
         a=parse_article(p)
         if a:articles.append(a)
     print(f"Generated articles.html with {update_index(articles)} article(s).")
