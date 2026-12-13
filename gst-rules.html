@@ -104,6 +104,51 @@ gtag('config','G-NBKTXWJ20G');
   src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8493595246856929"
   crossorigin="anonymous"></script>
 
+<style>
+/* GST Reconciliation site-wide width standard — matches homepage exactly. */
+.gst-site-width-standard,
+.wrap,
+.legal-wrap,
+.rule-wrap,
+.section-wrap,
+.section-page-wrap,
+.legal-container,
+.legal-page-wrap,
+.site-container,
+main.container,
+header .container,
+.hero .container,
+footer .container {
+  width: min(1400px, calc(100% - 64px));
+  max-width: none;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+</style>
+
+<script>
+/* gst-rules-numeric-sort-v2 */
+(function(){
+  function ruleSortValue(v){
+    const s=String(v ?? "").replace(/^rule[-_ ]?/i,"").trim().toUpperCase();
+    const m=s.match(/^(\d+)([A-Z]*)/);
+    if(!m) return [999999,s];
+    return [parseInt(m[1],10),m[2]||""];
+  }
+  window.gstSortRulesNumerically=function(arr){
+    return [...arr].sort((a,b)=>{
+      const av=ruleSortValue(a.number ?? a.rule_number ?? a.id);
+      const bv=ruleSortValue(b.number ?? b.rule_number ?? b.id);
+      if(av[0]!==bv[0]) return av[0]-bv[0];
+      return av[1].localeCompare(bv[1],undefined,{numeric:true});
+    });
+  };
+})();
+</script>
+
+
+<link rel="stylesheet" href="/assets/gst-annual-campaign.css"><script defer src="/assets/gst-annual-campaign.js"></script>
 </head><body><header class="site-header">
   <div class="container nav">
     <a class="brand" href="/" aria-label="GST Reconciliation Home">GST<span>Reconciliation</span></a>
