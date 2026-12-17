@@ -1,0 +1,42 @@
+.gst-tools-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.gst-tool-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;padding:20px;border:1px solid #d9e4f1;border-radius:15px;background:#fff;color:#173052;text-decoration:none;box-shadow:0 4px 14px rgba(18,47,85,.05);transition:border-color .16s,box-shadow .16s}
+.gst-tool-card:hover,.gst-tool-card:focus-visible{border-color:#246bd2;box-shadow:0 8px 22px rgba(18,67,135,.13)}
+.gst-tool-card:focus-visible,.gst-tools-filters button:focus-visible,.gst-tools-search:focus-visible{outline:3px solid #4a8cff;outline-offset:3px}
+.gst-tool-card-top{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.gst-tool-icon{display:grid;place-items:center;min-width:43px;height:43px;border-radius:10px;background:#eaf2ff;color:#1455ac;font-size:15px;font-weight:800}
+.gst-tool-kind{font-size:11px;font-weight:700;background:#f0f5fa;border-radius:20px;padding:4px 9px;color:#405675;white-space:nowrap}
+.gst-tool-category{font-size:12px;font-weight:700;color:#245fae}
+.gst-tool-card strong{font-size:19px;line-height:1.25;color:#132e52}
+.gst-tool-description{font-size:14px;line-height:1.5;color:#52647b}
+.gst-tool-open{margin-top:auto;padding-top:10px;font-size:14px;font-weight:750;color:#1359b1}
+.gst-tool-open span{font-size:19px;vertical-align:-1px}
+.gst-tools-intro{margin:0 0 20px;color:#52647b;line-height:1.6}
+.gst-tools-heading{margin:0 0 8px;color:#12345d;font-size:clamp(26px,3vw,38px);line-height:1.2}
+.gst-tools-directory{padding:36px 0 42px;background:#f4f8fd;color:#173052}
+.gst-tools-directory .wrap,.gst-directory-wrap{width:min(1320px,calc(100% - 48px));margin:auto}
+.gst-tools-filters{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
+.gst-tools-filters button{cursor:pointer;border:1px solid #cddced;border-radius:20px;background:#fff;padding:8px 14px;color:#24456b;font:inherit;font-size:14px}
+.gst-tools-filters button[aria-pressed=true]{background:#174f9e;color:#fff;border-color:#174f9e}
+.gst-tools-search{width:min(440px,100%);border:1px solid #bdcfe3;border-radius:9px;padding:11px 13px;font:inherit;color:#173052;background:#fff}
+.gst-tools-count{color:#53677e;font-size:14px;margin:0 0 14px}
+.gst-tool-card[hidden]{display:none!important}
+.gst-directory-header{background:#071f40;color:white;padding:14px 0}
+.gst-directory-header .gst-directory-wrap{display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.gst-directory-brand{color:white;text-decoration:none;font-weight:800;font-size:20px}
+.gst-directory-nav{display:flex;gap:16px;flex-wrap:wrap}
+.gst-directory-nav a{color:#e2edff;text-decoration:none;font-size:14px}
+.gst-directory-nav a[aria-current=page]{color:white;text-decoration:underline;text-underline-offset:5px}
+.gst-directory-footer{background:#071f40;color:#d9e6f6;padding:24px 0;font-size:14px}
+.gst-directory-footer a{color:white}
+@media(max-width:1050px){.gst-tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.gst-tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gst-tools-directory .wrap,.gst-directory-wrap{width:calc(100% - 28px)}}
+@media(max-width:520px){.gst-tools-grid{grid-template-columns:1fr}.gst-tool-card{padding:17px}}
+
+.gst-more-tools{padding:16px 0 25px;background:#f4f8fd}
+.gst-more-tools h2{margin:0 0 12px;color:#12345d;font-size:24px;line-height:1.25}
+.gst-more-tools-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.gst-more-tools-links a{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #d9e4f1;border-radius:10px;padding:12px 15px;color:#174c91;font-size:15px;font-weight:700;text-decoration:none}
+.gst-more-tools-links a:hover,.gst-more-tools-links a:focus-visible{border-color:#246bd2}
+.gst-more-tools-all{display:inline-block;margin-top:12px;color:#1759af;font-weight:750;font-size:14px}
+@media(max-width:760px){.gst-more-tools-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.gst-more-tools-links{grid-template-columns:1fr}}
