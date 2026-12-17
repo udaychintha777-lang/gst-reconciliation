@@ -223,6 +223,8 @@ a{text-decoration:none;color:inherit}
 
 
 <link rel="stylesheet" href="/assets/gst-annual-campaign.css"><script defer src="/assets/gst-annual-campaign.js"></script>
+<link rel="stylesheet" href="/assets/gst-tools-directory.css">
+<script defer src="/assets/gst-tools-directory.js"></script>
 </head>
 <body>
 
@@ -242,7 +244,7 @@ a{text-decoration:none;color:inherit}
       <a class="chev" href="/articles.html">GST Knowledge</a>
       <a class="chev" href="/gst-act.html">GST Act (Sections)</a>
       <a href="/compliance.html">Compliance</a>
-      <a class="chev" href="#tools">GST Tools</a>
+      <a class="chev" href="/tools.html">GST Tools</a>
       <a class="chev" href="/articles.html">Resources</a>
       <a href="#contact">Contact</a>
     </nav>
@@ -257,7 +259,7 @@ a{text-decoration:none;color:inherit}
       <a href="/articles.html">GST Knowledge</a>
       <a href="/gst-act.html">GST Act (Sections)</a>
       <a href="/compliance.html">Compliance</a>
-      <a href="#tools">GST Tools</a>
+      <a href="/tools.html">GST Tools</a>
       <a href="/articles.html">Resources</a>
       <a href="#contact">Contact</a>
     </div>
@@ -327,6 +329,18 @@ a{text-decoration:none;color:inherit}
     </div>
   </div>
 </section>
+
+<section class="gst-more-tools" aria-labelledby="more-tools-title"><div class="wrap">
+<h2 id="more-tools-title">More Free GST Tools</h2>
+<div class="gst-more-tools-links">
+<a href="/tools/gstr-2b-analyzer.html">GSTR-2B Analyzer <span aria-hidden="true">›</span></a>
+<a href="/tools/purchase-register-analyzer.html">Purchase Register Analyzer <span aria-hidden="true">›</span></a>
+<a href="/tools/itc-mismatch-checker.html">ITC Mismatch Checker <span aria-hidden="true">›</span></a>
+<a href="/tools/gstr-3b-itc-working.html">GSTR-3B ITC Working <span aria-hidden="true">›</span></a>
+<a href="/duplicate-invoice-checker.html">Duplicate Invoice Checker <span aria-hidden="true">›</span></a>
+<a href="/gst-interest-calculator.html">GSTR-3B Interest Calculator <span aria-hidden="true">›</span></a>
+</div><a class="gst-more-tools-all" href="/tools.html">View all GST tools and filters ›</a>
+</div></section>
 
 <section class="search-wrap">
   <div class="wrap">
@@ -412,17 +426,70 @@ a{text-decoration:none;color:inherit}
   </div>
 </section>
 
-<section class="extra" id="tools">
-  <div class="wrap"><div class="extra-card">
-    <h2>GST Tools</h2>
-    <p>Practical browser-based utilities for GST reconciliation, invoice review and return compliance. Each tool is designed to reduce manual checking and show the relevant GST basis where applicable.</p>
-    <div class="tool-links">
-      <a href="/reconciliation.html">GST ITC Reconciliation →</a>
-      <a href="/tools/gstr-9-9c.html">Free GSTR-9 &amp; GSTR-9C Excel tool</a>
-      <a href="/tools/duplicate-invoice-checker.html">Advanced Duplicate Invoice Checker</a>
-      <a href="/tools/gst-interest-calculator.html">GSTR-3B Interest Calculator</a>
+<section class="gst-tools-directory" id="tools" aria-labelledby="home-tools-heading">
+  <div class="wrap">
+    <h2 class="gst-tools-heading" id="home-tools-heading">Free GST Tools</h2>
+    <p class="gst-tools-intro">Explore reconciliation, invoice analysis, return workings and calculators for your GST reviews.</p>
+    <div class="gst-tools-grid" data-gst-tools-grid>
+<a class="gst-tool-card" href="/reconciliation.html" data-tool-title="GST ITC Reconciliation" data-tool-category="Reconciliation">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">2B</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Reconciliation</span>
+  <strong>GST ITC Reconciliation</strong>
+  <span class="gst-tool-description">Compare GSTR-2B with your purchase register and review invoice-level differences.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/tools/gstr-9-9c.html" data-tool-title="GSTR-9 &amp; GSTR-9C Preparation" data-tool-category="Annual returns">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">9C</span><span class="gst-tool-kind">Excel download</span></span>
+  <span class="gst-tool-category">Annual returns</span>
+  <strong>GSTR-9 &amp; GSTR-9C Preparation</strong>
+  <span class="gst-tool-description">Download the Excel working file and follow the sheet-by-sheet preparation manual.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/tools/gstr-2b-analyzer.html" data-tool-title="GSTR-2B Analyzer" data-tool-category="Analysis">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">2B</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Analysis</span>
+  <strong>GSTR-2B Analyzer</strong>
+  <span class="gst-tool-description">Analyze 2B sections, ITC availability, amendments, duplicate flags and supplier tax totals.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/tools/purchase-register-analyzer.html" data-tool-title="Purchase Register Analyzer" data-tool-category="Analysis">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">PR</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Analysis</span>
+  <strong>Purchase Register Analyzer</strong>
+  <span class="gst-tool-description">Check purchase data for duplicate documents, tax-rate differences and supplier-level exceptions.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/tools/itc-mismatch-checker.html" data-tool-title="ITC Mismatch Checker" data-tool-category="Reconciliation">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">ITC</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Reconciliation</span>
+  <strong>ITC Mismatch Checker</strong>
+  <span class="gst-tool-description">Compare books and 2B by document, date and tax values, with possible matches and review notes.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/tools/gstr-3b-itc-working.html" data-tool-title="GSTR-3B ITC Working" data-tool-category="Return working">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">3B</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Return working</span>
+  <strong>GSTR-3B ITC Working</strong>
+  <span class="gst-tool-description">Classify Table 4 credits, partial reversals and reclaims, then compare proposed and filed net ITC.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/duplicate-invoice-checker.html" data-tool-title="Advanced Duplicate Invoice Checker" data-tool-category="Invoice checks">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">DUP</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Invoice checks</span>
+  <strong>Advanced Duplicate Invoice Checker</strong>
+  <span class="gst-tool-description">Find repeated document numbers and similar-value records, with review notes and Excel exports.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
+<a class="gst-tool-card" href="/gst-interest-calculator.html" data-tool-title="GSTR-3B Interest Calculator" data-tool-category="Calculator">
+  <span class="gst-tool-card-top"><span class="gst-tool-icon" aria-hidden="true">₹</span><span class="gst-tool-kind">Online tool</span></span>
+  <span class="gst-tool-category">Calculator</span>
+  <strong>GSTR-3B Interest Calculator</strong>
+  <span class="gst-tool-description">Calculate multi-period interest by tax head using confirmed due dates, rates and qualifying cash-ledger amounts.</span>
+  <span class="gst-tool-open" aria-hidden="true">Open tool <span>›</span></span>
+</a>
     </div>
-  </div></div>
+    <p style="margin-top:20px"><a href="/tools.html" style="color:#1759af;font-weight:750">Browse and filter all GST tools ›</a></p>
+  </div>
 </section>
 
 <section class="extra" id="contact">
